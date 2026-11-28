@@ -366,6 +366,7 @@ describe('sala estados — Estudio y Disciplina vs. Despeje Literario (S2)', () 
 			{ value: 'medicina', label: 'Medicina y Salud' },
 			{ value: 'economia', label: 'Economía y Negocios' },
 			{ value: 'diseno', label: 'Diseño y Arquitectura' },
+			{ value: 'letras', label: 'Letras e Idiomas' },
 		]);
 		expect(salaEstadoChips('despeje').map((chip) => chip.value)).toEqual([
 			'*',

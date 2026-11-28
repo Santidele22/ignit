@@ -56,7 +56,7 @@ export const SALA_ESTADOS: readonly SalaEstadoMeta[] = [
 
 /** Every existing `BookKind` belongs to exactly one room, in this order. */
 export const SALA_ESTADO_KINDS: Readonly<Record<SalaEstado, readonly BookKind[]>> = {
-	estudio: ['tecnico', 'ciencia', 'derecho', 'medicina', 'economia', 'diseno'],
+	estudio: ['tecnico', 'ciencia', 'derecho', 'medicina', 'economia', 'diseno', 'letras'],
 	despeje: ['ficcion', 'terror_scifi', 'filosofia', 'historia', 'poesia', 'no_tecnico'],
 };
 

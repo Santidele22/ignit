@@ -32,11 +32,16 @@ const GUTENDEX_BASE = 'https://gutendex.com/books';
 
 const TECH_SUBJECT_RE =
   /\b(computer|programming|mathematics|algebra|calculus|physics|engineering|science|technology|astronomy|chemistry|biology|logic)\b/i;
+const LANGUAGE_SUBJECT_RE =
+  /\b(portuguese|portugu[eê]s|idiomas?|languages?|grammar|gram[aá]tica|linguistics|ling[uü][ií]stica|esol|english as a second language|philology|filolog[ií]a|translation|dictionary|diccionario)\b/i;
 const PHILOSOPHY_SUBJECT_RE =
   /\b(philosophy|ethics|stoic|metaphysics|essays|history|political|sociology|psychology|religion)\b/i;
 
-export function inferBookKindFromSubjects(subjects: string[]): BookKind {
+export function inferBookKindFromSubjects(subjects: string[], language?: string): BookKind {
   const joined = subjects.join(' ');
+  if (language?.toLowerCase() === 'pt' || LANGUAGE_SUBJECT_RE.test(joined)) {
+    return BookKind.LETRAS;
+  }
   if (TECH_SUBJECT_RE.test(joined)) return BookKind.TECNICO;
   if (PHILOSOPHY_SUBJECT_RE.test(joined)) return BookKind.FILOSOFIA;
   return BookKind.NO_TECNICO;
@@ -138,7 +143,7 @@ export async function fetchGutendexCandidates(options: {
         coverUrl,
         license: 'Public Domain',
         publisher: 'Project Gutenberg',
-        kind: inferBookKindFromSubjects(subjects),
+        kind: inferBookKindFromSubjects(subjects, lang),
         language: lang,
       });
     }

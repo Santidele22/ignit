@@ -7,6 +7,7 @@ export type BookKind =
 	| 'medicina'
 	| 'economia'
 	| 'diseno'
+	| 'letras'
 	| 'ficcion'
 	| 'terror_scifi'
 	| 'filosofia'
@@ -21,6 +22,7 @@ export const BOOK_KIND_OPTIONS: ReadonlyArray<{ value: BookKind; label: string }
 	{ value: 'medicina', label: 'Medicina y Salud' },
 	{ value: 'economia', label: 'Economía y Negocios' },
 	{ value: 'diseno', label: 'Diseño y Arquitectura' },
+	{ value: 'letras', label: 'Letras e Idiomas' },
 	{ value: 'ficcion', label: 'Ficción' },
 	{ value: 'terror_scifi', label: 'Terror y Sci-Fi' },
 	{ value: 'filosofia', label: 'Filosofía y Ensayo' },

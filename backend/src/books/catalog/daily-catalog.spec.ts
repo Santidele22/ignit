@@ -153,6 +153,8 @@ describe('DailyCatalogController & DailyCatalogService', () => {
     expect(inferBookKindFromSubjects(['Computer Science', 'Algorithms'])).toBe(BookKind.TECNICO);
     expect(inferBookKindFromSubjects(['Stoic Philosophy'])).toBe(BookKind.FILOSOFIA);
     expect(inferBookKindFromSubjects(['Fiction'])).toBe(BookKind.NO_TECNICO);
+    expect(inferBookKindFromSubjects(['Fiction'], 'pt')).toBe(BookKind.LETRAS);
+    expect(inferBookKindFromSubjects(['Portuguese Grammar'])).toBe(BookKind.LETRAS);
     expect(normalizeBookKey('Árboles, Vol. 1', 'José Pérez')).toBe('arboles vol 1::jose perez');
   });
 

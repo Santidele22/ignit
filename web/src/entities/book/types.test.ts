@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BOOK_KIND_OPTIONS, getBookKindLabel, isBookKind, parseBookKind } from './types';
 
 describe('BookKind taxonomy (S6 — estudio disciplines)', () => {
-	it('accepts the four professional-discipline kinds', () => {
-		for (const kind of ['derecho', 'medicina', 'economia', 'diseno'] as const) {
+	it('accepts the professional-discipline kinds including letras', () => {
+		for (const kind of ['derecho', 'medicina', 'economia', 'diseno', 'letras'] as const) {
 			expect(isBookKind(kind), kind).toBe(true);
 			expect(parseBookKind(kind), kind).toBe(kind);
 		}
@@ -14,6 +14,7 @@ describe('BookKind taxonomy (S6 — estudio disciplines)', () => {
 		expect(getBookKindLabel('medicina')).toBe('Medicina y Salud');
 		expect(getBookKindLabel('economia')).toBe('Economía y Negocios');
 		expect(getBookKindLabel('diseno')).toBe('Diseño y Arquitectura');
+		expect(getBookKindLabel('letras')).toBe('Letras e Idiomas');
 	});
 
 	it('keeps every option unique and lowercase without diacritics', () => {

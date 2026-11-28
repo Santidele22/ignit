@@ -163,6 +163,7 @@ describe('landing two rooms — Estudio y Despeje (S1)', () => {
 			'medicina',
 			'economia',
 			'diseno',
+			'letras',
 		]);
 		expect(SALA_KINDS.despeje).toEqual([
 			'ficcion',
@@ -178,6 +179,7 @@ describe('landing two rooms — Estudio y Despeje (S1)', () => {
 		}
 		expect(salaForKind('tecnico')).toBe('estudio');
 		expect(salaForKind('ciencia')).toBe('estudio');
+		expect(salaForKind('letras')).toBe('estudio');
 		expect(salaForKind('no_tecnico')).toBe('despeje');
 	});
 

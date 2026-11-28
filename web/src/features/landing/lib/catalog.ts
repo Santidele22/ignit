@@ -18,7 +18,7 @@ export type SalaId = 'estudio' | 'despeje';
  * to the literary room.
  */
 export const SALA_KINDS: Record<SalaId, readonly BookKind[]> = {
-	estudio: ['tecnico', 'ciencia', 'derecho', 'medicina', 'economia', 'diseno'],
+	estudio: ['tecnico', 'ciencia', 'derecho', 'medicina', 'economia', 'diseno', 'letras'],
 	despeje: ['ficcion', 'terror_scifi', 'filosofia', 'historia', 'poesia', 'no_tecnico'],
 };
 

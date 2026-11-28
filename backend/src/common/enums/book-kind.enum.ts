@@ -10,6 +10,7 @@ export enum BookKind {
   MEDICINA = 'medicina',
   ECONOMIA = 'economia',
   DISENO = 'diseno',
+  LETRAS = 'letras',
   FICCION = 'ficcion',
   TERROR_SCIFI = 'terror_scifi',
   FILOSOFIA = 'filosofia',
