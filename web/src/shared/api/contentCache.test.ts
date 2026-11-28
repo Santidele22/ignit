@@ -56,6 +56,24 @@ describe('cachedRead — cold reads and SWR', () => {
 		await invalidateContentCache();
 		expect(cachedEntryCount()).toBe(0);
 	});
+
+	it('serves stale KV snapshot when upstream fails after invalidation (cold start fallback, T3)', async () => {
+		const map = new Map<string, string>();
+		const kv: EdgeCacheStore = {
+			get: async (k) => map.get(k) ?? null,
+			put: async (k, v) => {
+				map.set(k, v);
+			},
+		};
+		setEdgeCacheStore(kv);
+		await cachedRead('/books', jsonBody({ v: 'stale-ok' }), { now: nowSource });
+		await invalidateContentCache();
+
+		const failingFetcher = vi.fn(() => Promise.reject(new Error('502 Render sleeping')));
+		const fallback = await cachedRead('/books', failingFetcher, { now: nowSource });
+		expect(fallback).toContain('stale-ok');
+		expect(failingFetcher).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe('cacheablePath — Ignit public catalog whitelist', () => {

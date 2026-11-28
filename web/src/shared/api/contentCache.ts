@@ -168,29 +168,40 @@ export async function cachedRead(path: string, fetcher: () => Promise<string>, o
 	if (!pending) {
 		pending = (async () => {
 			let currentVersion = '0';
+			let staleEdgeData: string | null = null;
 			if (kv) {
 				const edge = await readEdgeEntry(kv, path);
 				currentVersion = edge.version;
-				if (edge.record && edge.record.v === currentVersion) {
-					entries.set(path, {
-						data: edge.record.data,
-						fetchedAt: edge.record.fetchedAt,
-						version: edge.record.v,
-					});
-					if (now() - edge.record.fetchedAt >= FRESH_TTL_MS) {
-						scheduleStaleRevalidation(path, fetcher, now, kv, edge.record.v, edge.record.data);
+				if (edge.record) {
+					if (edge.record.v === currentVersion) {
+						entries.set(path, {
+							data: edge.record.data,
+							fetchedAt: edge.record.fetchedAt,
+							version: edge.record.v,
+						});
+						if (now() - edge.record.fetchedAt >= FRESH_TTL_MS) {
+							scheduleStaleRevalidation(path, fetcher, now, kv, edge.record.v, edge.record.data);
+						}
+						return edge.record.data;
 					}
-					return edge.record.data;
+					staleEdgeData = edge.record.data;
 				}
 			}
 
-			const data = await fetcher();
-			const fetchedAt = now();
-			entries.set(path, { data, fetchedAt, version: currentVersion });
-			if (kv) {
-				runBackground(putEdgeRecord(kv, path, currentVersion, data, fetchedAt));
+			try {
+				const data = await fetcher();
+				const fetchedAt = now();
+				entries.set(path, { data, fetchedAt, version: currentVersion });
+				if (kv) {
+					runBackground(putEdgeRecord(kv, path, currentVersion, data, fetchedAt));
+				}
+				return data;
+			} catch (err) {
+				if (staleEdgeData !== null) {
+					return staleEdgeData;
+				}
+				throw err;
 			}
-			return data;
 		})().finally(() => {
 			inFlight.delete(path);
 		});
