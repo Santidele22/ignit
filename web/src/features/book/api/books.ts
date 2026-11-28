@@ -221,9 +221,19 @@ export async function saveBookReadingState(
 	await authorizedPutJson(`/books/${id}/reading-state`, state);
 }
 
+export type ReportBookFormatPayload = {
+	chunkId: string;
+	page: number;
+	reason?: string;
+	excerpt?: string;
+	description?: string;
+	screenshotDataUrl?: string;
+	metadata?: Record<string, unknown>;
+};
+
 export async function reportBookFormat(
 	id: number,
-	payload: { chunkId: string; page: number; reason?: string; excerpt?: string },
+	payload: ReportBookFormatPayload,
 ): Promise<void> {
 	await authorizedPostJson(`/books/${id}/format-reports`, payload);
 }

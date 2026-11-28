@@ -1,0 +1,258 @@
+import 'reflect-metadata';
+import {
+  INestApplication,
+  ValidationPipe,
+} from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import type { IncomingHttpHeaders } from 'node:http';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import type { Repository } from 'typeorm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RouteAuthGuard } from '../../auth/guards/route-auth.guard.js';
+import { RouteRolesGuard } from '../../auth/guards/route-roles.guard.js';
+import {
+  SESSION_READER,
+  type RouteSession,
+  type SessionReader,
+} from '../../auth/guards/session-reader.js';
+import { Book } from '../entities/book.entity.js';
+import { BookFormatReport } from '../entities/format-report.entity.js';
+import { BOOK_STORAGE, type BookStorage } from '../storage/book-storage.js';
+import { BooksAdminService } from './books-admin.service.js';
+import { FormatReportsAdminController } from './format-reports-admin.controller.js';
+
+class HeaderSessionReader implements SessionReader {
+  async read(headers: IncomingHttpHeaders): Promise<RouteSession | null> {
+    const userId = headers['x-test-user'];
+    const role = headers['x-test-role'];
+    if (typeof userId !== 'string' || userId.length === 0) return null;
+    return {
+      user: {
+        id: userId,
+        email: `${userId}@ignit.app`,
+        name: userId,
+        role: typeof role === 'string' && role.length > 0 ? role : 'user',
+      },
+    };
+  }
+}
+
+describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
+  let app: INestApplication<App>;
+  let reports: BookFormatReport[];
+  let buffers: Map<string, Buffer>;
+
+  beforeEach(async () => {
+    buffers = new Map<string, Buffer>([
+      ['reports/book-1/shot.png', Buffer.from('png-bytes')],
+    ]);
+
+    reports = [
+      Object.assign(new BookFormatReport(), {
+        id: 10,
+        bookId: 1,
+        book: { id: 1, title: 'Clean Code', author: 'Robert Martin' } as Book,
+        userId: 'reader-1',
+        chunkId: 'c-5-2',
+        page: 5,
+        reason: 'split_code',
+        excerpt: 'function foo() {',
+        description: 'Código partido entre páginas',
+        screenshotKey: 'reports/book-1/shot.png',
+        screenshotMime: 'image/png',
+        metadata: JSON.stringify({ platform: 'web', viewport: '1440x900' }),
+        status: 'open',
+        reportCount: 3,
+        resolvedAt: null,
+        resolvedBy: null,
+        resolutionNote: null,
+        createdAt: new Date('2026-11-28T16:00:00.000Z'),
+        updatedAt: new Date('2026-11-28T16:30:00.000Z'),
+      }),
+      Object.assign(new BookFormatReport(), {
+        id: 11,
+        bookId: 2,
+        book: { id: 2, title: 'Martín Fierro', author: 'José Hernández' } as Book,
+        userId: 'reader-2',
+        chunkId: 'c-1-1',
+        page: 1,
+        reason: 'ocr_noise',
+        excerpt: 'Aquí me pongo...',
+        description: null,
+        screenshotKey: null,
+        screenshotMime: null,
+        metadata: null,
+        status: 'fixed',
+        reportCount: 1,
+        resolvedAt: new Date('2026-11-28T16:40:00.000Z'),
+        resolvedBy: 'admin-1',
+        resolutionNote: 'Reprocesado con v6',
+        createdAt: new Date('2026-11-28T15:00:00.000Z'),
+        updatedAt: new Date('2026-11-28T16:40:00.000Z'),
+      }),
+    ];
+
+    const booksRepo = {} as Repository<Book>;
+    const filterReports = (
+      where?: Partial<Pick<BookFormatReport, 'status' | 'reason' | 'bookId'>>,
+    ) =>
+      reports.filter(
+        (r) =>
+          (where?.status === undefined || r.status === where.status) &&
+          (where?.reason === undefined || r.reason === where.reason) &&
+          (where?.bookId === undefined || r.bookId === where.bookId),
+      );
+
+    const formatReportsRepo = {
+      find: vi.fn(
+        async ({
+          where,
+          skip = 0,
+          take = 20,
+        }: {
+          where?: Partial<Pick<BookFormatReport, 'status' | 'reason' | 'bookId'>>;
+          skip?: number;
+          take?: number;
+        }) => filterReports(where).slice(skip, skip + take),
+      ),
+      count: vi.fn(
+        async ({
+          where,
+        }: {
+          where?: Partial<Pick<BookFormatReport, 'status' | 'reason' | 'bookId'>>;
+        }) => filterReports(where).length,
+      ),
+      findOne: vi.fn(async ({ where }: { where: { id: number } }) =>
+        reports.find((r) => r.id === where.id) ?? null,
+      ),
+      save: vi.fn(async (row: BookFormatReport) => row),
+    } as unknown as Repository<BookFormatReport>;
+
+    const storage: BookStorage = {
+      strategy: 'local',
+      persist: vi.fn(async () => 'stored.pdf'),
+      remove: vi.fn(async () => undefined),
+      resolveDownload: vi.fn(),
+      getBuffer: vi.fn(async (key: string) => buffers.get(key) ?? null),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [FormatReportsAdminController],
+      providers: [
+        BooksAdminService,
+        { provide: getRepositoryToken(Book), useValue: booksRepo },
+        { provide: getRepositoryToken(BookFormatReport), useValue: formatReportsRepo },
+        { provide: BOOK_STORAGE, useValue: storage },
+        { provide: SESSION_READER, useValue: new HeaderSessionReader() },
+        { provide: APP_GUARD, useClass: RouteAuthGuard },
+        { provide: APP_GUARD, useClass: RouteRolesGuard },
+      ],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const server = () => app.getHttpServer();
+
+  it('requires admin role for all admin format report endpoints', async () => {
+    await request(server()).get('/admin/format-reports').expect(401);
+    await request(server())
+      .get('/admin/format-reports')
+      .set('x-test-user', 'reader-1')
+      .set('x-test-role', 'user')
+      .expect(403);
+    await request(server())
+      .patch('/admin/format-reports/10')
+      .set('x-test-user', 'reader-1')
+      .set('x-test-role', 'user')
+      .send({ status: 'fixed' })
+      .expect(403);
+    await request(server())
+      .get('/admin/format-reports/10/screenshot')
+      .set('x-test-user', 'reader-1')
+      .set('x-test-role', 'user')
+      .expect(403);
+  });
+
+  it('lists open reports by default and supports status=all', async () => {
+    const openRes = await request(server())
+      .get('/admin/format-reports')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .expect(200);
+
+    expect(openRes.body.total).toBe(1);
+    expect(openRes.body.items[0]).toMatchObject({
+      id: 10,
+      bookTitle: 'Clean Code',
+      reason: 'split_code',
+      reportCount: 3,
+      hasScreenshot: true,
+      status: 'open',
+      metadata: { platform: 'web', viewport: '1440x900' },
+    });
+
+    const allRes = await request(server())
+      .get('/admin/format-reports?status=all')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .expect(200);
+
+    expect(allRes.body.total).toBe(2);
+
+    const pagedRes = await request(server())
+      .get('/admin/format-reports?status=all&page=2&pageSize=1')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .expect(200);
+
+    expect(pagedRes.body.offset).toBe(1);
+    expect(pagedRes.body.limit).toBe(1);
+    expect(pagedRes.body.items).toHaveLength(1);
+    expect(pagedRes.body.items[0].id).toBe(11);
+  });
+
+  it('updates status and resolution metadata via PATCH', async () => {
+    const res = await request(server())
+      .patch('/admin/format-reports/10')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .send({ status: 'fixed', resolutionNote: 'Arreglado en extractor v7' })
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      id: 10,
+      status: 'fixed',
+      resolvedBy: 'admin-1',
+      resolutionNote: 'Arreglado en extractor v7',
+    });
+    expect(res.body.resolvedAt).toBeTruthy();
+  });
+
+  it('serves screenshot bytes with nosniff and returns 404 when absent', async () => {
+    const shotRes = await request(server())
+      .get('/admin/format-reports/10/screenshot')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .expect(200);
+
+    expect(shotRes.headers['content-type']).toContain('image/png');
+    expect(shotRes.headers['x-content-type-options']).toBe('nosniff');
+    expect(shotRes.body.toString()).toBe('png-bytes');
+
+    await request(server())
+      .get('/admin/format-reports/11/screenshot')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .expect(404);
+  });
+});

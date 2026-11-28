@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from '../users/entities/user.entity.js';
 import { BooksAdminController } from './admin/books-admin.controller.js';
 import { AiStyleReferenceController } from './admin/ai-style-reference.controller.js';
+import { FormatReportsAdminController } from './admin/format-reports-admin.controller.js';
 import { BooksAdminService } from './admin/books-admin.service.js';
 import { BooksController } from './books.controller.js';
 import { BooksService } from './books.service.js';
@@ -15,7 +16,12 @@ import { BOOK_STORAGE, createBookStorage } from './storage/book-storage.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Book, DownloadEvent, ReadingState, User, BookFormatReport])],
-  controllers: [BooksController, BooksAdminController, AiStyleReferenceController],
+  controllers: [
+    BooksController,
+    BooksAdminController,
+    AiStyleReferenceController,
+    FormatReportsAdminController,
+  ],
   providers: [
     BooksService,
     BooksAdminService,

@@ -64,6 +64,16 @@ const safeCtaUrl = safeExternalUrl(ctaUrl) ?? null;
 					{ctaLabel?.trim() || 'Apoyar / Tienda'} ↗
 				</a>
 			)}
+			{canSync && title && (
+				<button
+					class="crumb topbar-report-btn"
+					id="topbarReportBtn"
+					type="button"
+					title="Reportar un error de formato, texto o diseño en esta página"
+				>
+					⚑ Reportar error
+				</button>
+			)}
 			{!canSync && title && (
 				<a class="crumb" href={loginHref} title="Iniciá sesión para sincronizar progreso entre dispositivos">
 					Sincronizar progreso

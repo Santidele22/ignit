@@ -4,6 +4,7 @@ import {
 	chapterDeck,
 	fullBtn,
 	fullLabel,
+	reportErrorModal,
 	selbar,
 	stage,
 	timerDeck,
@@ -27,7 +28,8 @@ function hasActiveOverlay(): boolean {
 			timerDeck?.classList.contains('open') ||
 			selbar?.classList.contains('on') ||
 			(vigiliaLockVeil && !vigiliaLockVeil.hidden) ||
-			(vigiliaSummaryModal && !vigiliaSummaryModal.hidden),
+			(vigiliaSummaryModal && !vigiliaSummaryModal.hidden) ||
+			(reportErrorModal && !reportErrorModal.hidden),
 	);
 }
 

@@ -1132,3 +1132,135 @@ body.admin-body .metric-pill strong {
 	color: var(--b-fg);
 	font-weight: 700;
 }
+
+/* Lotes de errores reportados desde el visor */
+body.admin-body .reports-panel {
+	display: grid;
+	gap: 16px;
+}
+
+body.admin-body .reports-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+body.admin-body .reports-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+body.admin-body .reports-list {
+	display: grid;
+	gap: 14px;
+}
+
+body.admin-body .report-card {
+	border: 1px solid var(--b-border);
+	background: var(--b-panel);
+	padding: 16px 18px;
+	display: grid;
+	gap: 10px;
+}
+
+body.admin-body .report-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+body.admin-body .report-card-title-row {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+body.admin-body .report-id {
+	font-family: var(--b-mono);
+	font-size: 11px;
+	color: var(--b-faint);
+}
+
+body.admin-body .report-author {
+	font-size: 13px;
+	color: var(--b-faint);
+}
+
+body.admin-body .report-badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+body.admin-body .report-jump-link {
+	color: var(--b-aka, #c53d2f);
+	text-decoration: none;
+}
+
+body.admin-body .report-jump-link:hover {
+	text-decoration: underline;
+}
+
+body.admin-body .report-description {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+body.admin-body .report-excerpt {
+	margin: 0;
+	padding: 8px 12px;
+	border-left: 2px solid var(--b-border);
+	background: var(--b-panel-2);
+	font-family: var(--b-mono);
+	font-size: 12px;
+	color: var(--b-faint);
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+body.admin-body .report-shot-wrap {
+	display: grid;
+	gap: 10px;
+	justify-items: start;
+}
+
+body.admin-body .report-shot-img {
+	max-width: min(100%, 720px);
+	max-height: 420px;
+	border: 1px solid var(--b-border);
+	object-fit: contain;
+	background: #111;
+}
+
+body.admin-body .report-resolution-note {
+	margin: 0;
+	font-family: var(--b-mono);
+	font-size: 11.5px;
+	color: var(--b-faint);
+}
+
+body.admin-body .report-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding-top: 6px;
+	border-top: 1px solid var(--b-border);
+}
+
+body.admin-body .report-note-input {
+	flex: 1 1 220px;
+	min-width: 180px;
+	border: 1px solid var(--b-border);
+	background: var(--b-panel-2);
+	color: var(--b-fg);
+	padding: 7px 10px;
+	font-size: 13px;
+}

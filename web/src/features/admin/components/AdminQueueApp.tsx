@@ -2,11 +2,13 @@ import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { isOpenLicense } from '../../../entities/book/open-licenses';
 import { signOutCleanly } from '../../auth/api/authActions';
 import { BookClutterPanel } from './BookClutterPanel';
+import { AdminFormatReportsPanel } from './AdminFormatReportsPanel';
 import { FirewallPipeline } from './FirewallPipeline';
 import { StyleReferenceSection } from './StyleReferenceSection';
 import {
 	ADMIN_QUEUE_PAGE_SIZE,
 	fetchAdminAiHealth,
+	fetchAdminFormatReports,
 	fetchAdminQueue,
 	submitAdminReview,
 	unpublishAdminBook,
@@ -43,7 +45,7 @@ export interface AdminQueueAppProps {
 }
 
 type ArmedRow = { id: number; mode: 'approve' | 'reject' | 'unpublish' };
-type AdminViewMode = 'pending' | 'published';
+type AdminViewMode = 'pending' | 'published' | 'errors';
 
 const LOAD_ERROR = 'No se pudo cargar la cola de revisión.';
 const DECISION_ERROR = 'No se pudo registrar la decisión.';
@@ -66,6 +68,7 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 	const [phaseChecks, setPhaseChecks] = createSignal<Record<number, { security: boolean; design: boolean }>>({});
 	const [aiHealth, setAiHealth] = createSignal<AdminAiHealth | null>(null);
 	const [checkingAi, setCheckingAi] = createSignal(false);
+	const [openReportsCount, setOpenReportsCount] = createSignal<number | null>(null);
 
 	async function checkAiHealth() {
 		if (checkingAi()) return;
@@ -134,6 +137,7 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 		if (view() === next) return;
 		disarm();
 		setView(next);
+		if (next === 'errors') return;
 		setPage(1);
 		void loadQueue(1, next);
 	}
@@ -220,6 +224,9 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 
 	onMount(() => {
 		void loadQueue(1);
+		void fetchAdminFormatReports({ status: 'open', page: 1, pageSize: 1 })
+			.then((res) => setOpenReportsCount(res.total))
+			.catch(() => undefined);
 	});
 
 	// `Escape` disarms the row under review, exactly like the book modals.
@@ -251,9 +258,26 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 					</span>
 
 					<div class="admin-top-actions">
-						<span class="pending-badge" title={view() === 'published' ? 'Libros publicados' : 'PDFs pendientes de revisión'}>
-							<span class="pending-count">{pendingTotal()}</span>
-							<span class="pending-label">{view() === 'published' ? 'publicados' : 'pendientes'}</span>
+						<span
+							class="pending-badge"
+							title={
+								view() === 'errors'
+									? 'Errores abiertos del visor'
+									: view() === 'published'
+										? 'Libros publicados'
+										: 'PDFs pendientes de revisión'
+							}
+						>
+							<span class="pending-count">
+								{view() === 'errors' ? (openReportsCount() ?? '·') : pendingTotal()}
+							</span>
+							<span class="pending-label">
+								{view() === 'errors'
+									? 'errores'
+									: view() === 'published'
+										? 'publicados'
+										: 'pendientes'}
+							</span>
 						</span>
 						<div class="user-pill">
 							<span class="user-avatar" aria-hidden="true">
@@ -283,12 +307,18 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 				<div class="admin-head">
 					<p class="admin-eyebrow">Gestión de catálogo y revisión</p>
 					<h1 class="admin-title">
-						{view() === 'published' ? 'Catálogo publicado' : 'Cola de revisión'}
+						{view() === 'errors'
+							? 'Errores del visor'
+							: view() === 'published'
+								? 'Catálogo publicado'
+								: 'Cola de revisión'}
 					</h1>
 					<p class="admin-sub">
-						{view() === 'published'
-							? 'Controlá los libros visibles al público, revisá sus métricas básicas y despublicá al instante si una editorial o titular solicita el retiro.'
-							: 'Cada PDF subido por la comunidad llega acá antes de publicarse. Revisá el archivo, aceptalo o rechazalo con una nota.'}
+						{view() === 'errors'
+							? 'Lotes de errores reportados desde Vigilia (agrupados por libro y bloque) para ir resolviendo de forma continua.'
+							: view() === 'published'
+								? 'Controlá los libros visibles al público, revisá sus métricas básicas y despublicá al instante si una editorial o titular solicita el retiro.'
+								: 'Cada PDF subido por la comunidad llega acá antes de publicarse. Revisá el archivo, aceptalo o rechazalo con una nota.'}
 					</p>
 					<div class="admin-tabs" role="tablist" aria-label="Vistas de administración">
 						<button
@@ -310,6 +340,16 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 							onClick={() => switchView('published')}
 						>
 							Catálogo publicado y métricas
+						</button>
+						<button
+							type="button"
+							role="tab"
+							class="admin-tab"
+							aria-selected={view() === 'errors'}
+							data-active={String(view() === 'errors')}
+							onClick={() => switchView('errors')}
+						>
+							Errores{openReportsCount() !== null ? ` (${openReportsCount()})` : ''}
 						</button>
 					</div>
 					<Show when={view() === 'pending'}>
@@ -336,6 +376,14 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 					</Show>
 				</div>
 
+				<Show when={view() === 'errors'}>
+					<AdminFormatReportsPanel
+						onAnnounce={(msg) => setAnnouncement(msg)}
+						onOpenCountChange={(total) => setOpenReportsCount(total)}
+					/>
+				</Show>
+
+				<Show when={view() !== 'errors'}>
 				<Show when={error()}>
 					<p class="admin-error" role="alert">
 						{error()}
@@ -652,6 +700,7 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 							Siguiente →
 						</button>
 					</nav>
+				</Show>
 				</Show>
 			</main>
 		</>

@@ -1,8 +1,12 @@
 import { DataSource } from 'typeorm';
 import { ensureVerifyFullSslMode, POSTGRES_POOL_EXTRA } from '../config/database.config.js';
 import { BaselineSchema1795900000000 } from './migrations/1795900000000-BaselineSchema.js';
+import { FormatReportsBatch1796000000000 } from './migrations/1796000000000-FormatReportsBatch.js';
 
-export const DOMAIN_MIGRATIONS = [BaselineSchema1795900000000];
+export const DOMAIN_MIGRATIONS = [
+  BaselineSchema1795900000000,
+  FormatReportsBatch1796000000000,
+];
 
 export function createMigrationsDataSource(
   env: NodeJS.ProcessEnv = process.env,

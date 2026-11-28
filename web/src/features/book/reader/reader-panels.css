@@ -340,3 +340,89 @@
 .ficha-deck-cta:hover {
 	background: var(--w-aka-tint-2);
 }
+
+/* Modal de reporte de errores del visor */
+.report-modal-card {
+	width: min(460px, calc(100vw - 28px));
+	text-align: left;
+}
+.report-modal-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+.report-modal-close {
+	background: none;
+	border: 1px solid var(--w-border);
+	color: var(--w-faint);
+	width: 28px;
+	height: 28px;
+	cursor: pointer;
+	font: 500 11px/1 var(--font-mono);
+}
+.report-modal-close:hover {
+	color: var(--w-foreground);
+	border-color: var(--w-foreground);
+}
+.report-modal-context {
+	margin: 4px 0 14px;
+	font: 400 10px/1.4 var(--font-mono);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--w-faint);
+}
+.report-modal-form {
+	display: grid;
+	gap: 12px;
+}
+.report-field {
+	display: grid;
+	gap: 6px;
+}
+.report-field > span {
+	font: 500 9.5px/1.2 var(--font-mono);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--w-faint);
+}
+.report-field select,
+.report-field textarea,
+.report-field input[type='file'] {
+	width: 100%;
+	border: 1px solid var(--w-border);
+	background: var(--w-seg-bg);
+	color: var(--w-foreground);
+	padding: 8px 10px;
+	font: 400 13px/1.45 var(--font-zen-stack);
+}
+.report-shot-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.report-shot-clear {
+	flex-shrink: 0;
+	border: 1px solid var(--w-border);
+	background: none;
+	color: var(--w-faint);
+	padding: 6px 10px;
+	cursor: pointer;
+	font: 500 9px/1 var(--font-mono);
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+.report-shot-preview {
+	max-height: 150px;
+	width: auto;
+	max-width: 100%;
+	border: 1px solid var(--w-border);
+	object-fit: contain;
+	background: #111;
+}
+.report-modal-status {
+	margin: 0;
+	min-height: 16px;
+	font: 400 11px/1.4 var(--font-mono);
+	color: var(--aka);
+}

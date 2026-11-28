@@ -96,18 +96,35 @@ describe('Book format reports (T4 / S4)', () => {
       create: vi.fn((dto: Partial<BookFormatReport>) =>
         Object.assign(new BookFormatReport(), dto),
       ),
+      findOne: vi.fn(
+        async ({
+          where,
+        }: {
+          where?: Partial<Pick<BookFormatReport, 'bookId' | 'chunkId' | 'reason' | 'status'>>;
+        }) =>
+          reports.find(
+            (r) =>
+              (where?.bookId === undefined || r.bookId === where.bookId) &&
+              (where?.chunkId === undefined || r.chunkId === where.chunkId) &&
+              (where?.reason === undefined || r.reason === where.reason) &&
+              (where?.status === undefined || (r.status ?? 'open') === where.status),
+          ) ?? null,
+      ),
       save: vi.fn(async (row: BookFormatReport) => {
-        const saved = Object.assign(new BookFormatReport(), {
+        const existingIndex = row.id ? reports.findIndex((r) => r.id === row.id) : -1;
+        const saved = Object.assign(new BookFormatReport(), row, {
           id: row.id ?? reports.length + 1,
-          bookId: row.bookId,
-          userId: row.userId,
-          chunkId: row.chunkId,
-          page: row.page,
-          reason: row.reason,
           excerpt: row.excerpt ?? null,
+          status: row.status ?? 'open',
+          reportCount: row.reportCount ?? 1,
           createdAt: row.createdAt ?? new Date('2026-11-28T15:00:00.000Z'),
+          updatedAt: new Date('2026-11-28T15:00:00.000Z'),
         });
-        reports.push(saved);
+        if (existingIndex >= 0) {
+          reports[existingIndex] = saved;
+        } else {
+          reports.push(saved);
+        }
         return saved;
       }),
       find: vi.fn(async ({ where }: { where?: { bookId?: number } }) =>
@@ -118,11 +135,13 @@ describe('Book format reports (T4 / S4)', () => {
       ),
     } as unknown as Repository<BookFormatReport>;
 
+    const putBuffer = vi.fn(async () => undefined);
     const storage: BookStorage = {
       strategy: 'local',
       persist: vi.fn(async () => 'stored.pdf'),
       remove: vi.fn(async () => undefined),
       resolveDownload: vi.fn(),
+      putBuffer,
     };
 
     const moduleRef = await Test.createTestingModule({
@@ -203,6 +222,9 @@ describe('Book format reports (T4 / S4)', () => {
       chunkId: 'c-12-3',
       page: 12,
       reason: 'broken_layout',
+      status: 'open',
+      reportCount: 1,
+      hasScreenshot: false,
       createdAt: '2026-11-28T15:00:00.000Z',
     });
 
@@ -289,5 +311,59 @@ describe('Book format reports (T4 / S4)', () => {
     await expect(
       service.listFormatReports(999, { id: 'admin-1', role: 'admin' }),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('deduplicates open reports on (bookId, chunkId, reason) and stores valid screenshots', async () => {
+    const tinyPngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+    const first = await request(server())
+      .post('/books/1/format-reports')
+      .set('x-test-user', 'reader-1')
+      .send({
+        chunkId: 'c-4-2',
+        page: 4,
+        reason: 'split_code',
+        description: 'El bloque de código se cortó a la mitad',
+        screenshotDataUrl: `data:image/png;base64,${tinyPngBase64}`,
+        metadata: { platform: 'web', viewport: '1280x800' },
+      })
+      .expect(201);
+
+    expect(first.body).toMatchObject({
+      id: 1,
+      bookId: 1,
+      chunkId: 'c-4-2',
+      reason: 'split_code',
+      status: 'open',
+      reportCount: 1,
+      hasScreenshot: true,
+    });
+
+    const second = await request(server())
+      .post('/books/1/format-reports')
+      .set('x-test-user', 'reader-2')
+      .send({
+        chunkId: 'c-4-2',
+        page: 4,
+        reason: 'split_code',
+      })
+      .expect(201);
+
+    expect(second.body.id).toBe(1);
+    expect(second.body.reportCount).toBe(2);
+    expect(reports).toHaveLength(1);
+  });
+
+  it('rejects invalid screenshot data URLs with 400', async () => {
+    await request(server())
+      .post('/books/1/format-reports')
+      .set('x-test-user', 'reader-1')
+      .send({
+        chunkId: 'c-1-0',
+        page: 1,
+        screenshotDataUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+      })
+      .expect(400);
   });
 });

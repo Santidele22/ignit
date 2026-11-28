@@ -3,14 +3,19 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { Injectable, Inject, NotFoundException } from '@nestjs/common';
+import { Injectable, Inject, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import type { FindOptionsWhere, Repository } from 'typeorm';
 import { paginate } from '../../common/pagination/paginate.js';
 import type { PagedResult } from '../../common/pagination/pagination.dto.js';
 import { applyRefinementPatches, validateRefinerPatches } from '../ai/ai-refiner.parser.js';
 import { refineReadingDocument } from '../ai/ai-refiner.service.js';
 import { Book } from '../entities/book.entity.js';
+import {
+  BookFormatReport,
+  FORMAT_REPORT_RESOLUTION_NOTE_MAX_LENGTH,
+  type FormatReportStatus,
+} from '../entities/format-report.entity.js';
 import { findBookOrFail } from '../lib/book-lookup.js';
 import { loadBookFirewallReport } from '../lib/book-firewall-report.js';
 import { readingDeterministicJsonKey, readingJsonKey } from '../lib/book-sidecar-keys.js';
@@ -34,8 +39,32 @@ import {
   type AdminBookView,
 } from './book-review.js';
 import type { AdminBooksQueryDto } from './dto/admin-books-query.dto.js';
+import type { AdminFormatReportsQueryDto } from './dto/admin-format-reports-query.dto.js';
 import type { ReviewBookDto } from './dto/review-book.dto.js';
 import type { UnpublishBookDto } from './dto/unpublish-book.dto.js';
+import type { UpdateFormatReportDto } from './dto/update-format-report.dto.js';
+
+export interface AdminFormatReportView {
+  id: number;
+  bookId: number;
+  bookTitle: string | null;
+  bookAuthor: string | null;
+  userId: string;
+  chunkId: string;
+  page: number;
+  reason: string;
+  excerpt: string | null;
+  description: string | null;
+  hasScreenshot: boolean;
+  metadata: Record<string, unknown> | null;
+  status: FormatReportStatus;
+  reportCount: number;
+  resolvedAt: Date | null;
+  resolvedBy: string | null;
+  resolutionNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 /**
  * Admin review surface (S4): the paginated upload queue and the one decision
@@ -49,6 +78,9 @@ export class BooksAdminService {
     private readonly booksRepository: Repository<Book>,
     @Inject(BOOK_STORAGE)
     private readonly bookStorage: BookStorage,
+    @Optional()
+    @InjectRepository(BookFormatReport)
+    private readonly formatReportsRepository?: Repository<BookFormatReport>,
   ) {}
 
   /** One page of the queue, newest rows last, with the owner email joined in. */
@@ -399,4 +431,127 @@ export class BooksAdminService {
     }
     return null;
   }
+
+  private requireFormatReportsRepository(): Repository<BookFormatReport> {
+    if (!this.formatReportsRepository) {
+      throw new Error('BookFormatReport repository is not configured');
+    }
+    return this.formatReportsRepository;
+  }
+
+  async listFormatReports(
+    query: AdminFormatReportsQueryDto,
+  ): Promise<PagedResult<AdminFormatReportView>> {
+    const repo = this.requireFormatReportsRepository();
+    const where: FindOptionsWhere<BookFormatReport> = {};
+    const statusFilter = query.status ?? 'open';
+    if (statusFilter !== 'all') {
+      where.status = statusFilter;
+    }
+    if (query.reason) {
+      where.reason = query.reason;
+    }
+    if (query.bookId !== undefined) {
+      where.bookId = query.bookId;
+    }
+
+    const page = await paginate(repo, query, {
+      where,
+      order: { updatedAt: 'DESC', id: 'DESC' },
+      relations: { book: true },
+    });
+
+    return {
+      ...page,
+      items: page.items.map(presentAdminFormatReport),
+    };
+  }
+
+  async updateFormatReport(
+    id: number,
+    dto: UpdateFormatReportDto,
+    adminUserId: string,
+  ): Promise<AdminFormatReportView> {
+    const repo = this.requireFormatReportsRepository();
+    const report = await repo.findOne({
+      where: { id },
+      relations: { book: true },
+    });
+    if (!report) {
+      throw new NotFoundException(`Reporte ${id} no encontrado`);
+    }
+
+    report.status = dto.status;
+    if (dto.resolutionNote !== undefined) {
+      const trimmed = dto.resolutionNote.trim();
+      report.resolutionNote =
+        trimmed.length > 0
+          ? trimmed.slice(0, FORMAT_REPORT_RESOLUTION_NOTE_MAX_LENGTH)
+          : null;
+    }
+
+    if (dto.status === 'fixed' || dto.status === 'wontfix') {
+      report.resolvedAt = new Date();
+      report.resolvedBy = adminUserId;
+    } else {
+      report.resolvedAt = null;
+      report.resolvedBy = null;
+    }
+
+    const saved = await repo.save(report);
+    return presentAdminFormatReport(saved);
+  }
+
+  async getFormatReportScreenshot(
+    id: number,
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    const repo = this.requireFormatReportsRepository();
+    const report = await repo.findOne({ where: { id } });
+    if (!report || !report.screenshotKey || typeof this.bookStorage.getBuffer !== 'function') {
+      throw new NotFoundException('Captura no encontrada');
+    }
+    const buffer = await this.bookStorage.getBuffer(report.screenshotKey);
+    if (!buffer) {
+      throw new NotFoundException('Captura no encontrada');
+    }
+    return {
+      buffer,
+      mimeType: report.screenshotMime || 'image/png',
+    };
+  }
+}
+
+function presentAdminFormatReport(report: BookFormatReport): AdminFormatReportView {
+  let parsedMeta: Record<string, unknown> | null = null;
+  if (report.metadata) {
+    try {
+      const parsed = JSON.parse(report.metadata);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        parsedMeta = parsed as Record<string, unknown>;
+      }
+    } catch {
+      parsedMeta = null;
+    }
+  }
+  return {
+    id: report.id,
+    bookId: report.bookId,
+    bookTitle: report.book?.title ?? null,
+    bookAuthor: report.book?.author ?? null,
+    userId: report.userId,
+    chunkId: report.chunkId,
+    page: report.page,
+    reason: report.reason,
+    excerpt: report.excerpt ?? null,
+    description: report.description ?? null,
+    hasScreenshot: Boolean(report.screenshotKey),
+    metadata: parsedMeta,
+    status: report.status ?? 'open',
+    reportCount: report.reportCount ?? 1,
+    resolvedAt: report.resolvedAt ?? null,
+    resolvedBy: report.resolvedBy ?? null,
+    resolutionNote: report.resolutionNote ?? null,
+    createdAt: report.createdAt,
+    updatedAt: report.updatedAt ?? report.createdAt,
+  };
 }

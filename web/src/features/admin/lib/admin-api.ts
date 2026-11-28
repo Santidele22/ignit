@@ -206,3 +206,89 @@ export type AdminAiHealth = {
 export function fetchAdminAiHealth(): Promise<AdminAiHealth> {
 	return getJson<AdminAiHealth>('/admin/ai/health');
 }
+
+export type FormatReportStatus = 'open' | 'in_progress' | 'fixed' | 'wontfix';
+
+export type AdminFormatReport = {
+	id: number;
+	bookId: number;
+	bookTitle: string | null;
+	bookAuthor: string | null;
+	userId: string;
+	chunkId: string;
+	page: number;
+	reason: string;
+	excerpt: string | null;
+	description: string | null;
+	hasScreenshot: boolean;
+	metadata: Record<string, unknown> | null;
+	status: FormatReportStatus;
+	reportCount: number;
+	resolvedAt: string | null;
+	resolvedBy: string | null;
+	resolutionNote: string | null;
+	createdAt: string;
+	updatedAt: string;
+};
+
+export type AdminFormatReportsPage = {
+	items: AdminFormatReport[];
+	total: number;
+	offset: number;
+	limit: number;
+};
+
+export type AdminFormatReportsQuery = {
+	status?: FormatReportStatus | 'all';
+	reason?: string;
+	bookId?: number;
+	page?: number;
+	pageSize?: number;
+};
+
+/** `GET /admin/format-reports` — paginated batch of reader error reports. */
+export function fetchAdminFormatReports(
+	query: AdminFormatReportsQuery = {},
+): Promise<AdminFormatReportsPage> {
+	const page = Math.max(1, Math.trunc(query.page ?? 1));
+	const pageSize = Math.max(1, Math.trunc(query.pageSize ?? ADMIN_QUEUE_PAGE_SIZE));
+	const params = new URLSearchParams();
+	params.set('status', query.status ?? 'open');
+	if (query.reason) params.set('reason', query.reason);
+	if (typeof query.bookId === 'number' && Number.isFinite(query.bookId)) {
+		params.set('bookId', String(query.bookId));
+	}
+	params.set('page', String(page));
+	params.set('pageSize', String(pageSize));
+	return getJson<AdminFormatReportsPage>(`/admin/format-reports?${params.toString()}`);
+}
+
+/** `PATCH /admin/format-reports/:id` — updates status and optional resolution note. */
+export function updateAdminFormatReport(
+	id: number,
+	body: { status: FormatReportStatus; resolutionNote?: string },
+): Promise<void> {
+	return patchJson(`/admin/format-reports/${id}`, body);
+}
+
+/** URL of `GET /admin/format-reports/:id/screenshot` respecting `PUBLIC_API_BASE_URL`. */
+export function adminFormatReportScreenshotUrl(id: number): string {
+	const base = (import.meta.env.PUBLIC_API_BASE_URL || '/api').replace(/\/+$/, '');
+	return `${base}/admin/format-reports/${id}/screenshot`;
+}
+
+export const FORMAT_REPORT_REASON_LABELS: Record<string, string> = {
+	broken_layout: 'Diseño roto',
+	ocr_noise: 'Texto / OCR',
+	split_code: 'Código cortado',
+	bad_heading: 'Título mal',
+	missing_content: 'Falta contenido',
+	other: 'Otro',
+};
+
+export const FORMAT_REPORT_STATUS_LABELS: Record<FormatReportStatus, string> = {
+	open: 'Abierto',
+	in_progress: 'En progreso',
+	fixed: 'Resuelto',
+	wontfix: 'Descartado',
+};

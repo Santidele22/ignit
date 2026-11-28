@@ -110,11 +110,22 @@ export class BaselineSchema1795900000000 implements MigrationInterface {
         "page" integer NOT NULL,
         "reason" varchar(64) NOT NULL DEFAULT 'broken_layout',
         "excerpt" text,
-        "createdAt" timestamp NOT NULL DEFAULT now()
+        "description" text,
+        "screenshotKey" varchar(255),
+        "screenshotMime" varchar(64),
+        "metadata" text,
+        "status" varchar(32) NOT NULL DEFAULT 'open',
+        "reportCount" integer NOT NULL DEFAULT 1,
+        "resolvedAt" timestamp,
+        "resolvedBy" text,
+        "resolutionNote" text,
+        "createdAt" timestamp NOT NULL DEFAULT now(),
+        "updatedAt" timestamp NOT NULL DEFAULT now()
       )
     `);
     await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_book_format_reports_bookId" ON "book_format_reports" ("bookId")`);
     await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_book_format_reports_userId" ON "book_format_reports" ("userId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_book_format_reports_status" ON "book_format_reports" ("status")`);
 
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS "devices" (

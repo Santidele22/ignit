@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -24,7 +25,10 @@ import { DownloadEvent } from './entities/download-event.entity.js';
 import {
   BookFormatReport,
   DEFAULT_FORMAT_REPORT_REASON,
+  FORMAT_REPORT_DESCRIPTION_MAX_LENGTH,
   FORMAT_REPORT_EXCERPT_MAX_LENGTH,
+  FORMAT_REPORT_METADATA_MAX_LENGTH,
+  FORMAT_REPORT_SCREENSHOT_MAX_BYTES,
 } from './entities/format-report.entity.js';
 import { ReadingState } from './entities/reading-state.entity.js';
 import {
@@ -322,7 +326,8 @@ export class BooksService {
   }
 
   /**
-   * Persists a reader-submitted format telemetry report for a readable book.
+   * Persists (or deduplicates into an existing open batch) a reader-submitted
+   * format/layout error report for a readable book.
    */
   async createFormatReport(
     id: number,
@@ -334,27 +339,100 @@ export class BooksService {
     chunkId: string;
     page: number;
     reason: string;
+    status: string;
+    reportCount: number;
+    hasScreenshot: boolean;
     createdAt: Date;
   }> {
     const sessionUser = requireSessionUser(user);
     const book = await this.findOne(id);
     assertCanReadBook(book, sessionUser);
 
+    const chunkId = dto.chunkId.trim().slice(0, 64);
     const reason =
       dto.reason?.trim().slice(0, 64) || DEFAULT_FORMAT_REPORT_REASON;
     const excerpt =
-      typeof dto.excerpt === 'string' && dto.excerpt.length > 0
-        ? dto.excerpt.slice(0, FORMAT_REPORT_EXCERPT_MAX_LENGTH)
+      typeof dto.excerpt === 'string' && dto.excerpt.trim().length > 0
+        ? dto.excerpt.trim().slice(0, FORMAT_REPORT_EXCERPT_MAX_LENGTH)
         : null;
+    const description =
+      typeof dto.description === 'string' && dto.description.trim().length > 0
+        ? dto.description.trim().slice(0, FORMAT_REPORT_DESCRIPTION_MAX_LENGTH)
+        : null;
+    const metadata = serializeReportMetadata(dto.metadata);
 
     const repo = this.requireFormatReportsRepository();
+    const existing = await repo.findOne({
+      where: {
+        bookId: book.id,
+        chunkId,
+        reason,
+        status: 'open',
+      },
+    });
+
+    const needsScreenshot =
+      typeof dto.screenshotDataUrl === 'string' &&
+      dto.screenshotDataUrl.trim().length > 0 &&
+      (!existing || !existing.screenshotKey);
+
+    let screenshotKey: string | null = null;
+    let screenshotMime: string | null = null;
+    if (needsScreenshot) {
+      const parsed = parseScreenshotDataUrl(dto.screenshotDataUrl!.trim());
+      if (typeof this.bookStorage.putBuffer !== 'function') {
+        throw new BadRequestException('El almacenamiento de capturas no está disponible');
+      }
+      screenshotKey = `reports/book-${book.id}/${randomUUID()}.${parsed.ext}`;
+      screenshotMime = parsed.mimeType;
+      await this.bookStorage.putBuffer(screenshotKey, parsed.buffer, {
+        contentType: parsed.mimeType,
+        cacheControl: 'private, max-age=31536000',
+      });
+    }
+
+    if (existing) {
+      existing.reportCount = (existing.reportCount ?? 1) + 1;
+      if (description && !existing.description) {
+        existing.description = description;
+      }
+      if (excerpt && !existing.excerpt) {
+        existing.excerpt = excerpt;
+      }
+      if (screenshotKey && !existing.screenshotKey) {
+        existing.screenshotKey = screenshotKey;
+        existing.screenshotMime = screenshotMime;
+      }
+      if (metadata && !existing.metadata) {
+        existing.metadata = metadata;
+      }
+      const saved = await repo.save(existing);
+      return {
+        id: saved.id,
+        bookId: saved.bookId,
+        chunkId: saved.chunkId,
+        page: saved.page,
+        reason: saved.reason,
+        status: saved.status ?? 'open',
+        reportCount: saved.reportCount ?? 1,
+        hasScreenshot: Boolean(saved.screenshotKey),
+        createdAt: saved.createdAt,
+      };
+    }
+
     const row = repo.create({
       bookId: book.id,
       userId: sessionUser.id,
-      chunkId: dto.chunkId.trim().slice(0, 64),
+      chunkId,
       page: dto.page,
       reason,
       excerpt,
+      description,
+      screenshotKey,
+      screenshotMime,
+      metadata,
+      status: 'open',
+      reportCount: 1,
     });
     const saved = await repo.save(row);
 
@@ -364,6 +442,9 @@ export class BooksService {
       chunkId: saved.chunkId,
       page: saved.page,
       reason: saved.reason,
+      status: saved.status ?? 'open',
+      reportCount: saved.reportCount ?? 1,
+      hasScreenshot: Boolean(saved.screenshotKey),
       createdAt: saved.createdAt,
     };
   }
@@ -386,4 +467,65 @@ export class BooksService {
       order: { createdAt: 'DESC', id: 'DESC' },
     });
   }
+}
+
+const SCREENSHOT_DATA_URL_RE = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
+
+const SCREENSHOT_MIME_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+
+function parseScreenshotDataUrl(raw: string): {
+  mimeType: string;
+  ext: string;
+  buffer: Buffer;
+} {
+  const match = SCREENSHOT_DATA_URL_RE.exec(raw);
+  if (!match) {
+    throw new BadRequestException(
+      'Formato de captura inválido (solo PNG, JPEG o WebP en base64)',
+    );
+  }
+  const mimeType = match[1];
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length === 0 || buffer.length > FORMAT_REPORT_SCREENSHOT_MAX_BYTES) {
+    throw new BadRequestException(
+      `La captura debe pesar entre 1 byte y ${Math.round(FORMAT_REPORT_SCREENSHOT_MAX_BYTES / 1024)} KB`,
+    );
+  }
+  return {
+    mimeType,
+    ext: SCREENSHOT_MIME_EXT[mimeType] ?? 'bin',
+    buffer,
+  };
+}
+
+function serializeReportMetadata(
+  raw: Record<string, unknown> | undefined,
+): string | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const clean: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
+      clean[key.slice(0, 48)] =
+        typeof value === 'string' ? value.slice(0, 200) : value;
+    }
+  }
+  if (Object.keys(clean).length === 0) return null;
+  let serialized = JSON.stringify(clean);
+  if (serialized.length <= FORMAT_REPORT_METADATA_MAX_LENGTH) return serialized;
+  const trimmed: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(clean)) {
+    const candidate = JSON.stringify({ ...trimmed, [k]: v });
+    if (candidate.length > FORMAT_REPORT_METADATA_MAX_LENGTH) break;
+    trimmed[k] = v;
+  }
+  serialized = JSON.stringify(trimmed);
+  return Object.keys(trimmed).length > 0 ? serialized : null;
 }

@@ -15,6 +15,9 @@ async function bootstrap() {
     bodyParser: bodyParserEnabled,
     instrument: ObserveInstrument,
   });
+  if (bodyParserEnabled) {
+    app.useBodyParser('json', { limit: '1mb' });
+  }
   app.enableCors({ origin: corsOrigins(), credentials: true });
   app.disable('x-powered-by');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

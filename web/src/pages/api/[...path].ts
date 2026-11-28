@@ -14,6 +14,7 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const NON_CATALOG_MUTATION_ROUTES = [
 	/^\/api\/books\/[^/]+\/reading-state$/,
 	/^\/api\/books\/[^/]+\/metrics$/,
+	/^\/api\/books\/[^/]+\/format-reports$/,
 	/^\/api\/books\/suggest-metadata$/,
 ];
 
@@ -54,6 +55,7 @@ const DEFAULT_BODY_LIMIT = 1_048_576; // 1 MiB
 const BOOK_FILE_BODY_LIMIT = 62_914_560; // 60 MiB
 const BOOK_FILE_ROUTE = /^\/api\/books\/[^/]+\/file$/;
 const BOOK_DOWNLOAD_ROUTE = /^\/api\/books\/[^/]+\/download$/;
+const ADMIN_REPORT_SCREENSHOT_ROUTE = /^\/api\/admin\/format-reports\/[^/]+\/screenshot$/;
 
 export const prerender = false;
 
@@ -170,7 +172,8 @@ async function forward(request: Request, clientAddress?: string): Promise<Respon
 	// so in Neon Auth mode we exchange the session cookie for a short-lived JWT.
 	if (
 		request.method === 'GET' &&
-		BOOK_DOWNLOAD_ROUTE.test(url.pathname) &&
+		(BOOK_DOWNLOAD_ROUTE.test(url.pathname) ||
+			ADMIN_REPORT_SCREENSHOT_ROUTE.test(url.pathname)) &&
 		neonAuthUrl &&
 		headers.has('cookie') &&
 		!headers.has('authorization')

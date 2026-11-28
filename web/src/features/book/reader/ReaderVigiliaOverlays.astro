@@ -65,3 +65,74 @@ const { backHref = '/', backLabel = 'Volver al catálogo' } = Astro.props;
 			</div>
 		</div>
 	</div>
+
+	<div
+		class="vigilia-summary-backdrop"
+		id="reportErrorModal"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="reportErrorTitle"
+		hidden
+	>
+		<div class="vigilia-summary-card report-modal-card">
+			<div class="report-modal-head">
+				<div>
+					<p class="vigilia-eyebrow">Feedback continuo del visor</p>
+					<h2 id="reportErrorTitle">Reportar error en este libro</h2>
+				</div>
+				<button type="button" class="report-modal-close" id="reportModalCloseBtn" aria-label="Cerrar">✕</button>
+			</div>
+			<p class="report-modal-context" id="reportModalContext">Página 1</p>
+
+			<form id="reportErrorForm" class="report-modal-form">
+				<label class="report-field">
+					<span>Tipo de error</span>
+					<select id="reportReasonSelect" name="reason">
+						<option value="broken_layout">Diseño o salto roto</option>
+						<option value="ocr_noise">Texto ilegible / OCR</option>
+						<option value="split_code">Código o cita cortada</option>
+						<option value="bad_heading">Título o capítulo mal detectado</option>
+						<option value="missing_content">Falta contenido o página vacía</option>
+						<option value="other">Otro problema</option>
+					</select>
+				</label>
+
+				<label class="report-field">
+					<span>Detalle (opcional)</span>
+					<textarea
+						id="reportDescriptionInput"
+						name="description"
+						rows="3"
+						maxlength="2000"
+						placeholder="Contanos brevemente qué viste mal en esta página…"
+					></textarea>
+				</label>
+
+				<div class="report-field">
+					<span>Captura de pantalla (opcional · podés pegar con Ctrl+V)</span>
+					<div class="report-shot-row">
+						<input
+							type="file"
+							id="reportScreenshotInput"
+							accept="image/png,image/jpeg,image/webp"
+						/>
+						<button type="button" class="report-shot-clear" id="reportScreenshotClearBtn" hidden>
+							Quitar captura
+						</button>
+					</div>
+					<img id="reportScreenshotPreview" class="report-shot-preview" alt="Vista previa de captura" hidden />
+				</div>
+
+				<p class="report-modal-status" id="reportModalStatus" role="status" aria-live="polite"></p>
+
+				<div class="vigilia-summary-actions">
+					<button type="submit" class="vigilia-primary-btn" id="reportSubmitBtn">
+						Enviar reporte
+					</button>
+					<button type="button" class="vigilia-secondary-link" id="reportCancelBtn">
+						Cancelar
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
