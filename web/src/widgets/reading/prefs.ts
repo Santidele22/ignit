@@ -29,6 +29,7 @@ function applyReaderPrefs(save = true) {
 	body.dataset.align = prefs.align;
 	body.dataset.focus = prefs.focus;
 	body.dataset.contrast = prefs.contrast ?? 'aa';
+	body.dataset.layout = prefs.layoutMode ?? 'scroll';
 	body.style.setProperty('--reader-scale', String(prefs.scale));
 	if (fontPctEl) fontPctEl.textContent = `${Math.round(prefs.scale * 100)}%`;
 
@@ -43,6 +44,9 @@ function applyReaderPrefs(save = true) {
 	});
 	document.querySelectorAll<HTMLButtonElement>('[data-pref-contrast]').forEach((b) => {
 		b.setAttribute('aria-pressed', String(b.dataset.prefContrast === (prefs.contrast ?? 'aa')));
+	});
+	document.querySelectorAll<HTMLButtonElement>('[data-pref-layout]').forEach((b) => {
+		b.setAttribute('aria-pressed', String(b.dataset.prefLayout === (prefs.layoutMode ?? 'scroll')));
 	});
 
 	updateFovealGeometry();

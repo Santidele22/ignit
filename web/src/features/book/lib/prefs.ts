@@ -4,6 +4,7 @@ export type ReaderFont = 'serif' | 'sans';
 export type ReaderAlign = 'left' | 'justify';
 export type ReaderFocusMode = 'wide' | 'narrow' | 'off';
 export type ReaderContrast = 'aa' | 'aaa';
+export type ReaderLayoutMode = 'scroll' | 'paginated';
 
 export type ReaderPrefs = {
 	font: ReaderFont;
@@ -11,6 +12,7 @@ export type ReaderPrefs = {
 	focus: ReaderFocusMode;
 	scale: number;
 	contrast?: ReaderContrast;
+	layoutMode?: ReaderLayoutMode;
 };
 
 export const DEFAULT_READER_PREFS: ReaderPrefs = {
@@ -50,7 +52,20 @@ export function parseReaderPrefs(raw: string | null): ReaderPrefs {
 				: DEFAULT_READER_PREFS.scale;
 		const contrast: ReaderContrast | undefined =
 			parsed.contrast === 'aaa' ? 'aaa' : parsed.contrast === 'aa' ? 'aa' : undefined;
-		return contrast ? { font, align, focus, scale, contrast } : { font, align, focus, scale };
+		const layoutMode: ReaderLayoutMode | undefined =
+			parsed.layoutMode === 'paginated'
+				? 'paginated'
+				: parsed.layoutMode === 'scroll'
+					? 'scroll'
+					: undefined;
+		return {
+			font,
+			align,
+			focus,
+			scale,
+			...(contrast ? { contrast } : {}),
+			...(layoutMode ? { layoutMode } : {}),
+		};
 	} catch {
 		return { ...DEFAULT_READER_PREFS };
 	}

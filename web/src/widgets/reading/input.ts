@@ -106,13 +106,23 @@ export function initKeyboard(): void {
 			e.preventDefault();
 			if (timerDeck?.classList.contains('open')) closeTimerDeck();
 			else openTimerDeck();
+		} else if (e.key === 'ArrowRight' && body.dataset.layout === 'paginated') {
+			e.preventDefault();
+			stage?.scrollBy({ left: stage.clientWidth, behavior: 'smooth' });
+		} else if (e.key === 'ArrowLeft' && body.dataset.layout === 'paginated') {
+			e.preventDefault();
+			stage?.scrollBy({ left: -stage.clientWidth, behavior: 'smooth' });
 		} else if (e.key === ' ') {
 			e.preventDefault();
 			cancelSmoothScroll();
-			stage?.scrollBy({
-				top: (e.shiftKey ? -1 : 1) * Math.round(window.innerHeight * 0.55),
-				behavior: 'smooth',
-			});
+			if (body.dataset.layout === 'paginated' && stage) {
+				stage.scrollBy({ left: (e.shiftKey ? -1 : 1) * stage.clientWidth, behavior: 'smooth' });
+			} else {
+				stage?.scrollBy({
+					top: (e.shiftKey ? -1 : 1) * Math.round(window.innerHeight * 0.55),
+					behavior: 'smooth',
+				});
+			}
 		} else if (key === 'f') {
 			e.preventDefault();
 			void toggleFullscreen();

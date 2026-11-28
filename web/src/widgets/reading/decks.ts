@@ -130,6 +130,13 @@ export function initDecks(): void {
 			applyReaderPrefs(true);
 		});
 	});
+	document.querySelectorAll<HTMLButtonElement>('[data-pref-layout]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const layoutMode = btn.dataset.prefLayout === 'paginated' ? 'paginated' : 'scroll';
+			setPrefs({ ...getPrefs(), layoutMode });
+			applyReaderPrefs(true);
+		});
+	});
 }
 
 export { closeAllDecks, closeChapterDeck, closeTimerDeck, closeViewDeck, openChapterDeck, openTimerDeck };

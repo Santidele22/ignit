@@ -15,13 +15,14 @@ describe('reader preference helpers', () => {
 		expect(parseReaderPrefs(null)).toEqual(DEFAULT_READER_PREFS);
 		expect(
 			parseReaderPrefs(
-				JSON.stringify({ font: 'sans', align: 'justify', focus: 'narrow', scale: 1.2 }),
+				JSON.stringify({ font: 'sans', align: 'justify', focus: 'narrow', scale: 1.2, layoutMode: 'paginated' }),
 			),
 		).toEqual({
 			font: 'sans',
 			align: 'justify',
 			focus: 'narrow',
 			scale: 1.2,
+			layoutMode: 'paginated',
 		});
 		expect(
 			parseReaderPrefs(JSON.stringify({ font: 'comic', scale: 9 })),
