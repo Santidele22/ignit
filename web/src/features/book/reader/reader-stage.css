@@ -14,6 +14,23 @@
 	}
 }
 .stage::-webkit-scrollbar { display:none; }
+body.vigilia-body[data-layout="paginated"] .stage {
+	overflow-x:auto;
+	overflow-y:hidden;
+	justify-content:flex-start;
+	padding:10vh 6vw 8vh;
+	scroll-snap-type:x mandatory;
+}
+body.vigilia-body[data-layout="paginated"] .text {
+	width:auto;
+	height:80vh;
+	column-width:min(700px, 84vw);
+	column-gap:8vw;
+	column-fill:auto;
+}
+body.vigilia-body[data-layout="paginated"] .text > * {
+	break-inside:avoid-column;
+}
 .text { width:min(740px, 84vw); }
 .text h2 {
 	font:600 calc(clamp(28px, 3.2vw, 42px) * var(--reader-scale, 1))/1.35 var(--font-mincho);
@@ -81,6 +98,56 @@ body.vigilia-body[data-focus="off"] .text :is(p, blockquote.reader-quote, ol.rea
 .text p.verse {
 	font-style:italic; text-align:left; padding-left:24px;
 	border-left:1px solid var(--w-border);
+}
+.text p.verse .reader-verse-line {
+	display:block;
+	padding-left:1.5em;
+	text-indent:-1.5em;
+}
+.text p.verse .reader-verse-break {
+	display:block;
+	height:.8em;
+}
+.text .reader-table-wrap {
+	margin:28px 0 34px;
+	overflow-x:auto;
+	border:1px solid var(--w-bronce-border-2);
+	border-radius:6px;
+	background:var(--w-bronce-tint-1);
+}
+.text .reader-table {
+	width:100%;
+	border-collapse:collapse;
+	font:400 calc(14px * var(--reader-scale, 1))/1.55 var(--font-zen-stack);
+	color:var(--w-foreground);
+}
+.text .reader-table th,
+.text .reader-table td {
+	padding:10px 14px;
+	text-align:left;
+	border-bottom:1px solid var(--w-border);
+}
+.text .reader-table th {
+	font-weight:600;
+	color:var(--bronce);
+	border-bottom-color:var(--w-bronce-border-5);
+}
+.text .reader-footnote {
+	margin:16px 0 22px;
+	padding:10px 14px;
+	border-left:2px solid var(--w-bronce-border-5);
+	background:var(--w-bronce-tint-1);
+	border-radius:0 6px 6px 0;
+	font:400 calc(14.5px * var(--reader-scale, 1))/1.65 var(--reader-font);
+	color:var(--w-body);
+}
+.text .reader-fn-trigger {
+	font:500 calc(12px * var(--reader-scale, 1))/1 var(--font-mono);
+	color:var(--bronce);
+	background:none;
+	border:0;
+	padding:0 8px 0 0;
+	cursor:pointer;
 }
 .text .dropcap::first-letter {
 	font:600 4.1em/.82 var(--font-mincho); color:var(--aka);

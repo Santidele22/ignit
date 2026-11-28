@@ -298,6 +298,59 @@ export function prepareBookDisplayItems(
 			}
 		}
 
+		if (chunk.type === 'table') {
+			const parsedRows =
+				chunk.rows && chunk.rows.length > 0
+					? chunk.rows
+					: chunk.text
+							.split('\n')
+							.map((line) => line.split(/\t|\s*\|\s*/).map((cell) => cell.trim()).filter(Boolean))
+							.filter((row) => row.length > 0);
+			const headers =
+				chunk.headers && chunk.headers.length > 0
+					? chunk.headers
+					: parsedRows.length > 1
+						? parsedRows[0]
+						: [];
+			const rows =
+				chunk.headers && chunk.headers.length > 0
+					? parsedRows
+					: parsedRows.length > 1
+						? parsedRows.slice(1)
+						: parsedRows;
+			items.push({
+				kind: 'table',
+				chunkId: chunk.id,
+				page: chunk.page,
+				mood: chunk.mood,
+				cues: chunk.cues,
+				headers,
+				rows,
+				text: chunk.text,
+				paraIndex: totalParas,
+			});
+			totalParas += 1;
+			continue;
+		}
+
+		if (chunk.type === 'footnote') {
+			const footnoteRef =
+				chunk.footnoteRef ||
+				chunk.text.match(/^\[?(\d{1,3})\]?[\s.):-]/)?.[1] ||
+				'•';
+			const footnoteId = chunk.footnoteId || `fn-${chunk.page}-${footnoteRef}`;
+			items.push({
+				kind: 'footnote',
+				chunkId: chunk.id,
+				page: chunk.page,
+				footnoteId,
+				footnoteRef,
+				text: chunk.text,
+				...(chunk.runs && chunk.runs.length > 0 ? { runs: chunk.runs } : {}),
+			});
+			continue;
+		}
+
 		if (chunk.type === 'caption') {
 			items.push({ kind: 'caption', chunkId: chunk.id, page: chunk.page, text: chunk.text });
 			continue;

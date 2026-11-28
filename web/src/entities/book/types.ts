@@ -80,11 +80,13 @@ export type ReadingChunkType =
 	| 'dedication'
 	| 'meta'
 	| 'caption'
-	| 'code';
+	| 'code'
+	| 'table'
+	| 'footnote';
 
 export type ReadingMood = 'espera' | 'polvo' | 'alerta' | 'niebla';
 
-export type ReadingInlineMark = 'b' | 'i' | 'code';
+export type ReadingInlineMark = 'b' | 'i' | 'code' | 'sup';
 
 export type ReadingInlineRun = {
 	text: string;
@@ -105,6 +107,10 @@ export type ReadingChunk = {
 	runs?: ReadingInlineRun[];
 	ordered?: boolean;
 	items?: string[];
+	headers?: string[];
+	rows?: string[][];
+	footnoteId?: string;
+	footnoteRef?: string;
 	align?: 'left' | 'center' | 'right';
 	zone?: ReadingZone;
 };

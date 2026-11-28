@@ -6,15 +6,7 @@ import { prepareBookDisplayItems } from './displayItems';
 import { findKeywordJumpTargetIndex } from './navigation';
 
 function makeChunk(
-	partial: Pick<ReadingChunk, 'id' | 'page' | 'text'> & {
-		type: ReadingChunkType;
-		level?: 1 | 2 | 3;
-		runs?: ReadingChunk['runs'];
-		ordered?: boolean;
-		items?: string[];
-		align?: 'left' | 'center' | 'right';
-		zone?: ReadingChunk['zone'];
-	},
+	partial: Partial<ReadingChunk> & Pick<ReadingChunk, 'id' | 'page' | 'text'> & { type: ReadingChunkType },
 ): ReadingChunk {
 	return { offset: 0, mood: 'espera', cues: [], ...partial };
 }
@@ -315,5 +307,41 @@ describe('display item helpers', () => {
 
 		expect(prepared.items[0]).toMatchObject({ kind: 'para', isFirstPara: false });
 		expect(prepared.items[1]).toMatchObject({ kind: 'para', isFirstPara: true });
+	});
+
+	it('maps table and footnote chunks into semantic display items (T3)', () => {
+		const prepared = prepareBookDisplayItems(
+			[
+				makeChunk({
+					id: 'p0005.0001',
+					type: 'table',
+					page: 5,
+					headers: ['Campo', 'Tipo'],
+					rows: [['id', 'int'], ['title', 'text']],
+					text: 'Campo\tTipo\nid\tint\ntitle\ttext',
+				}),
+				makeChunk({
+					id: 'p0005.0002',
+					type: 'footnote',
+					page: 5,
+					footnoteId: 'fn-1',
+					footnoteRef: '1',
+					text: '1. Véase la sección de arquitectura.',
+				}),
+			],
+			10,
+		);
+
+		expect(prepared.items).toHaveLength(2);
+		expect(prepared.items[0]).toMatchObject({
+			kind: 'table',
+			headers: ['Campo', 'Tipo'],
+			rows: [['id', 'int'], ['title', 'text']],
+		});
+		expect(prepared.items[1]).toMatchObject({
+			kind: 'footnote',
+			footnoteId: 'fn-1',
+			footnoteRef: '1',
+		});
 	});
 });

@@ -169,13 +169,36 @@ export type BookDisplayItem =
 			cues: string[];
 			text: string;
 			paraIndex: number;
+	  }
+	| {
+			kind: 'table';
+			chunkId: string;
+			page: number;
+			mood: ReadingMood;
+			cues: string[];
+			headers: string[];
+			rows: string[][];
+			text: string;
+			paraIndex: number;
+	  }
+	| {
+			kind: 'footnote';
+			chunkId: string;
+			page: number;
+			footnoteId: string;
+			footnoteRef: string;
+			text: string;
+			runs?: ReadingInlineRun[];
 	  };
 
-/** Plain searchable text of any display item (TOC rows, list items included). */
+/** Plain searchable text of any display item (TOC rows, list items, tables included). */
 export function displayItemPlainText(item: BookDisplayItem): string {
 	if (item.kind === 'toc') return item.parsed.entries.map((entry) => entry.label).join(' ');
 	if (item.kind === 'opener') return item.title;
 	if (item.kind === 'list') return item.items.join(' ');
+	if (item.kind === 'table') {
+		return [...item.headers, ...item.rows.flat()].join(' ');
+	}
 	return item.text;
 }
 

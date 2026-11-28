@@ -6,12 +6,13 @@ import { io } from './renderWindow';
 
 // Builds the DOM for one display item: headings, paragraphs, quotes, lists,
 // indices, code blocks and the chapter separators between them.
-const INLINE_MARK_TAGS: Record<ReadingInlineMark, 'strong' | 'em' | 'code'> = {
+const INLINE_MARK_TAGS: Record<ReadingInlineMark, 'strong' | 'em' | 'code' | 'sup'> = {
 	b: 'strong',
 	i: 'em',
 	code: 'code',
+	sup: 'sup',
 };
-const INLINE_MARK_ORDER: ReadingInlineMark[] = ['b', 'i', 'code'];
+const INLINE_MARK_ORDER: ReadingInlineMark[] = ['b', 'i', 'code', 'sup'];
 const HEADING_NUMBER_MARKER_RE = /^(\d+(?:\.\d+)*|[IVXLCDM]{1,6})\s*·\s*(.+)$/;
 const HEADING_NUMBER_DOTTED_RE = /^(\d+\.\d+(?:\.\d+)*)\s+(.+)$/;
 const TOC_LABEL_NUMBER_RE = /^(\d+(?:\.\d+)*)\s+(.+)$/;
@@ -257,7 +258,16 @@ function buildDisplayItemFragment(item: BookDisplayItem, itemIndex: number): Doc
 			p.dataset.mood = item.mood;
 			p.dataset.cues = item.cues.join(', ');
 			p.dataset.paraIndex = String(item.paraIndex);
-			appendFormattedContent(p, item.text, item.runs);
+			if (item.verse) {
+				for (const rawLine of item.text.split('\n')) {
+					const span = document.createElement('span');
+					span.className = rawLine.trim() ? 'reader-verse-line' : 'reader-verse-break';
+					span.textContent = rawLine;
+					p.appendChild(span);
+				}
+			} else {
+				appendFormattedContent(p, item.text, item.runs);
+			}
 			applySavedAnnotationsToHost(p, [item.chunkId]);
 			io.observe(p);
 			frag.appendChild(p);
@@ -385,6 +395,80 @@ function buildDisplayItemFragment(item: BookDisplayItem, itemIndex: number): Doc
 			applySavedAnnotationsToHost(pre, [item.chunkId]);
 			io.observe(pre);
 			frag.appendChild(pre);
+			return frag;
+		}
+
+		case 'table': {
+			const wrap = document.createElement('div');
+			wrap.className = 'reader-table-wrap';
+			wrap.dataset.chunkId = item.chunkId;
+			wrap.dataset.page = String(item.page);
+			wrap.dataset.itemIndex = String(itemIndex);
+			wrap.dataset.mood = item.mood;
+			wrap.dataset.cues = item.cues.join(', ');
+			wrap.dataset.paraIndex = String(item.paraIndex);
+
+			const table = document.createElement('table');
+			table.className = 'reader-table';
+			if (item.headers.length > 0) {
+				const thead = document.createElement('thead');
+				const tr = document.createElement('tr');
+				for (const cell of item.headers) {
+					const th = document.createElement('th');
+					th.scope = 'col';
+					th.textContent = cell;
+					tr.appendChild(th);
+				}
+				thead.appendChild(tr);
+				table.appendChild(thead);
+			}
+			const tbody = document.createElement('tbody');
+			for (const row of item.rows) {
+				const tr = document.createElement('tr');
+				for (const cell of row) {
+					const td = document.createElement('td');
+					td.textContent = cell;
+					tr.appendChild(td);
+				}
+				tbody.appendChild(tr);
+			}
+			table.appendChild(tbody);
+			wrap.appendChild(table);
+			applySavedAnnotationsToHost(wrap, [item.chunkId]);
+			io.observe(wrap);
+			frag.appendChild(wrap);
+			return frag;
+		}
+
+		case 'footnote': {
+			const aside = document.createElement('aside');
+			aside.className = 'reader-footnote';
+			aside.setAttribute('role', 'note');
+			aside.dataset.chunkId = item.chunkId;
+			aside.dataset.page = String(item.page);
+			aside.dataset.itemIndex = String(itemIndex);
+			aside.dataset.footnoteId = item.footnoteId;
+			aside.dataset.footnoteRef = item.footnoteRef;
+
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'reader-fn-trigger';
+			btn.textContent = `[${item.footnoteRef}]`;
+			btn.setAttribute('aria-expanded', 'false');
+
+			const body = document.createElement('span');
+			body.className = 'reader-fn-body';
+			appendFormattedContent(body, item.text, item.runs);
+
+			btn.addEventListener('click', () => {
+				const expanded = aside.classList.toggle('is-open');
+				btn.setAttribute('aria-expanded', String(expanded));
+			});
+
+			aside.appendChild(btn);
+			aside.appendChild(body);
+			applySavedAnnotationsToHost(aside, [item.chunkId]);
+			frag.appendChild(aside);
 			return frag;
 		}
 	}
