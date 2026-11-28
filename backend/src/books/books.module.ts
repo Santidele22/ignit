@@ -5,6 +5,8 @@ import { BooksAdminController } from './admin/books-admin.controller.js';
 import { AiStyleReferenceController } from './admin/ai-style-reference.controller.js';
 import { FormatReportsAdminController } from './admin/format-reports-admin.controller.js';
 import { BooksAdminService } from './admin/books-admin.service.js';
+import { DailyCatalogController } from './catalog/daily-catalog.controller.js';
+import { DailyCatalogService } from './catalog/daily-catalog.service.js';
 import { BooksController } from './books.controller.js';
 import { BooksService } from './books.service.js';
 import { Book } from './entities/book.entity.js';
@@ -21,10 +23,12 @@ import { BOOK_STORAGE, createBookStorage } from './storage/book-storage.js';
     BooksAdminController,
     AiStyleReferenceController,
     FormatReportsAdminController,
+    DailyCatalogController,
   ],
   providers: [
     BooksService,
     BooksAdminService,
+    DailyCatalogService,
     BookOwnerGuard,
     {
       provide: BOOK_STORAGE,

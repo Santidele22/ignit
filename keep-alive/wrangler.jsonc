@@ -11,7 +11,8 @@
     // so both Render Free (<15m sleep) and Neon Free (<5m autosuspend, ~93/100 CU-h/mo) stay warm.
     "crons": [
       "*/4 13-23 * * *",
-      "*/4 0 * * *"
+      "*/4 0 * * *",
+      "0 14 * * *"
     ]
   },
   "observability": {

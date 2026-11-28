@@ -7,6 +7,10 @@ export const HEALTH_PATH = '/health';
  */
 export const KEEP_ALIVE_CRONS = ['*/4 13-23 * * *', '*/4 0 * * *'] as const;
 
+/** Daily 11:00 ART (14:00 UTC) trigger to recommend and publish 5 open-access books. */
+export const DAILY_INGEST_CRON = '0 14 * * *' as const;
+export const DAILY_INGEST_PATH = '/admin/catalog/daily-ingest';
+
 export const DEFAULT_RETRIES = 2;
 export const DEFAULT_RETRY_DELAY_MS = 1_000;
 export const DEFAULT_TIMEOUT_MS = 60_000;

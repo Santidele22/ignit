@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import worker from './index';
 import {
+	DAILY_INGEST_CRON,
 	DEFAULT_TIMEOUT_MS,
 	HEALTH_PATH,
 	KEEP_ALIVE_CRONS,
@@ -140,7 +141,7 @@ describe('KEEP_ALIVE_CRONS & wrangler.jsonc parity', () => {
 		const wrangler = await readWranglerConfig();
 		expect(wrangler.name).toBe('ignit-keep-alive');
 		expect(wrangler.vars?.BACKEND_URL).toBe('https://ignit-api-ohm4.onrender.com');
-		expect(wrangler.triggers?.crons).toEqual([...KEEP_ALIVE_CRONS]);
+		expect(wrangler.triggers?.crons).toEqual([...KEEP_ALIVE_CRONS, DAILY_INGEST_CRON]);
 	});
 });
 
@@ -172,6 +173,46 @@ describe('scheduled worker handler', () => {
 			expect(fetchSpy).toHaveBeenCalledTimes(1);
 			expect(fetchSpy.mock.calls[0]?.[0]).toBe(
 				'https://ignit-api-ohm4.onrender.com/health',
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('triggers daily catalog ingest on DAILY_INGEST_CRON with x-cron-secret', async () => {
+		const fetchSpy = vi.fn(
+			async (_input: RequestInfo | URL, _init?: RequestInit) =>
+				new Response('{"ingestedCount":5}', { status: 201 }),
+		);
+		vi.stubGlobal('fetch', fetchSpy);
+
+		try {
+			const tasks: Promise<unknown>[] = [];
+			const ctx = {
+				waitUntil: (promise: Promise<unknown>) => {
+					tasks.push(promise);
+				},
+			} as unknown as ExecutionContext;
+
+			await worker.scheduled(
+				{ cron: DAILY_INGEST_CRON, scheduledTime: Date.now() } as ScheduledController,
+				{
+					BACKEND_URL: 'https://ignit-api-ohm4.onrender.com',
+					CRON_SECRET: 'cron-secret-xyz',
+				},
+				ctx,
+			);
+
+			await Promise.all(tasks);
+
+			expect(fetchSpy).toHaveBeenCalledTimes(1);
+			expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+				'https://ignit-api-ohm4.onrender.com/admin/catalog/daily-ingest',
+			);
+			const init = fetchSpy.mock.calls[0]?.[1];
+			expect(init?.method).toBe('POST');
+			expect((init?.headers as Record<string, string>)['x-cron-secret']).toBe(
+				'cron-secret-xyz',
 			);
 		} finally {
 			vi.unstubAllGlobals();
