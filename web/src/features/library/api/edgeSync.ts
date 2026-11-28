@@ -13,6 +13,28 @@ export interface EdgeSyncPushItem {
 	payload?: Record<string, unknown>;
 }
 
+/**
+ * Book upserts require server-side S3 presigned upload URL generation (`BookStorage.resolveUpload`),
+ * which is only available on the backend API.
+ */
+export function needsBackendSyncPush(items: unknown[]): boolean {
+	return items.some(
+		(item) =>
+			Boolean(item) &&
+			typeof item === 'object' &&
+			(item as Partial<EdgeSyncPushItem>).entityType === 'book' &&
+			(item as Partial<EdgeSyncPushItem>).op === 'upsert',
+	);
+}
+
+/**
+ * Non-deleted books with an `.igb` blob need presigned S3 download URLs from the backend
+ * when Edge SQL leaves `igbDownloadUrl` null.
+ */
+export function needsBackendDownloadUrls(result: DeltaSyncPullResponse): boolean {
+	return result.books.some((book) => book.deletedAt === null && Boolean(book.igbPath) && !book.igbDownloadUrl);
+}
+
 export async function handleEdgeSyncPush(
 	userId: string,
 	items: EdgeSyncPushItem[],
@@ -21,6 +43,11 @@ export async function handleEdgeSyncPush(
 	const acked: DeltaSyncPushAck[] = [];
 
 	for (const item of items) {
+		if (!item || typeof item !== 'object' || typeof item.updatedAt !== 'number' || !Number.isFinite(item.updatedAt)) {
+			acked.push({ clientOpId: String(item?.clientOpId ?? ''), status: 'rejected' });
+			continue;
+		}
+
 		if (item.entityType === 'reading_state' && item.bookId) {
 			const existing = await sql<{ updatedAtMs: number }>(
 				`SELECT (EXTRACT(EPOCH FROM "updatedAt") * 1000)::bigint AS "updatedAtMs"
@@ -46,21 +73,21 @@ export async function handleEdgeSyncPush(
 							...(payload.chunkId ? { chunkId: String(payload.chunkId) } : {}),
 						})
 					: null;
-			const status = typeof payload.status === 'string' ? payload.status : 'reading';
+			const explicitStatus = typeof payload.status === 'string' ? payload.status : null;
 			const marksJson = typeof payload.marksJson === 'string' ? payload.marksJson : null;
 			const wordsJson = typeof payload.wordsJson === 'string' ? payload.wordsJson : null;
 			const updatedIso = new Date(item.updatedAt).toISOString();
 
 			await sql(
 				`INSERT INTO reading_states ("userId", "bookId", status, "progressJson", "marksJson", "wordsJson", "updatedAt")
-				 VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz)
+				 VALUES ($1, $2, COALESCE($3, 'reading'), $4, $5, $6, $7::timestamptz)
 				 ON CONFLICT ("userId", "bookId") DO UPDATE SET
-					status = COALESCE(EXCLUDED.status, reading_states.status),
+					status = COALESCE($3, reading_states.status),
 					"progressJson" = COALESCE(EXCLUDED."progressJson", reading_states."progressJson"),
 					"marksJson" = COALESCE(EXCLUDED."marksJson", reading_states."marksJson"),
 					"wordsJson" = COALESCE(EXCLUDED."wordsJson", reading_states."wordsJson"),
 					"updatedAt" = EXCLUDED."updatedAt"`,
-				[userId, item.bookId, status, progressJson, marksJson, wordsJson, updatedIso],
+				[userId, item.bookId, explicitStatus, progressJson, marksJson, wordsJson, updatedIso],
 			);
 
 			acked.push({

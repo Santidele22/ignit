@@ -39,7 +39,31 @@ describe('Edge Sync (Cloudflare Worker + Neon HTTP SQL)', () => {
 			{ clientOpId: 'stale-op', status: 'ignored_stale', remoteId: 10 },
 			{ clientOpId: 'newer-op', status: 'applied', remoteId: 10 },
 		]);
-		expect(calls.some((c) => c.query.includes('INSERT INTO reading_states'))).toBe(true);
+		const insertCall = calls.find((c) => c.query.includes('INSERT INTO reading_states'));
+		expect(insertCall).toBeDefined();
+		expect(insertCall?.params[2]).toBeNull();
+		expect(insertCall?.query).toContain("COALESCE($3, 'reading')");
+		expect(insertCall?.query).toContain('status = COALESCE($3, reading_states.status)');
+	});
+
+	it('rejects malformed items with non-finite updatedAt without throwing', async () => {
+		const sql = vi.fn(async () => [] as never);
+		const res = await handleEdgeSyncPush(
+			'user-1',
+			[
+				{
+					clientOpId: 'bad-ts',
+					entityType: 'reading_state',
+					op: 'upsert',
+					bookId: 10,
+					updatedAt: Number.NaN,
+					payload: { page: 1 },
+				},
+			],
+			sql,
+		);
+		expect(res.acked).toEqual([{ clientOpId: 'bad-ts', status: 'rejected' }]);
+		expect(sql).not.toHaveBeenCalled();
 	});
 
 	it('pulls changed books and reading_states since lastSyncAt', async () => {
