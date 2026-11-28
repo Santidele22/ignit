@@ -157,6 +157,10 @@ export function buildReadingChunks(blocks: readonly RawExtractedBlock[]): Readin
     if (block.runs !== undefined) chunk.runs = block.runs;
     if (block.ordered !== undefined) chunk.ordered = block.ordered;
     if (block.items !== undefined) chunk.items = block.items;
+    if (block.headers !== undefined) chunk.headers = block.headers;
+    if (block.rows !== undefined) chunk.rows = block.rows;
+    if (block.footnoteId !== undefined) chunk.footnoteId = block.footnoteId;
+    if (block.footnoteRef !== undefined) chunk.footnoteRef = block.footnoteRef;
     if (block.align && block.align !== 'left') chunk.align = block.align;
     return chunk;
   });

@@ -1,4 +1,4 @@
-export const READING_EXTRACTOR_VERSION = 6;
+export const READING_EXTRACTOR_VERSION = 7;
 
 export type ReadingZone = 'frontmatter' | 'toc' | 'body' | 'backmatter';
 
@@ -13,9 +13,11 @@ export type ReadingChunkType =
   | 'dedication'
   | 'meta'
   | 'caption'
-  | 'code';
+  | 'code'
+  | 'table'
+  | 'footnote';
 
-export type ReadingInlineMark = 'b' | 'i' | 'code';
+export type ReadingInlineMark = 'b' | 'i' | 'code' | 'sup';
 
 export interface ReadingInlineRun {
   text: string;
@@ -36,6 +38,10 @@ export interface ReadingChunk {
   runs?: ReadingInlineRun[];
   ordered?: boolean;
   items?: string[];
+  headers?: string[];
+  rows?: string[][];
+  footnoteId?: string;
+  footnoteRef?: string;
   align?: 'left' | 'center' | 'right';
   zone?: ReadingZone;
 }
@@ -170,6 +176,10 @@ export interface RawExtractedBlock {
   level?: 1 | 2 | 3;
   ordered?: boolean;
   items?: string[];
+  headers?: string[];
+  rows?: string[][];
+  footnoteId?: string;
+  footnoteRef?: string;
   align?: 'left' | 'center' | 'right';
   endsWithSentencePunct: boolean;
   startsLowercase: boolean;

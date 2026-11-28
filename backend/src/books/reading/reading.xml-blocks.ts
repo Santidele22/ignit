@@ -41,6 +41,64 @@ import {
   parseXmlTocLine,
 } from './reading.block-rules.js';
 
+function detectXmlTableRun(
+  lines: PdfLine[],
+  startIdx: number,
+  bodyLineStep: number,
+): { nextIdx: number; headers: string[]; rows: string[][] } | null {
+  const splitLineCells = (line: PdfLine): Array<{ left: number; text: string }> => {
+    const cells: Array<{ left: number; text: string }> = [];
+    for (const seg of line.segments) {
+      const text = seg.text.trim();
+      if (!text) continue;
+      const prev = cells[cells.length - 1];
+      if (prev && seg.left - prev.left < 16) {
+        prev.text = `${prev.text} ${text}`.trim();
+      } else {
+        cells.push({ left: seg.left, text });
+      }
+    }
+    return cells;
+  };
+
+  const firstCells = splitLineCells(lines[startIdx]);
+  if (firstCells.length < 2) return null;
+
+  const tableRows: Array<Array<{ left: number; text: string }>> = [firstCells];
+  let j = startIdx + 1;
+  while (j < lines.length) {
+    const dy = lines[j].top - lines[j - 1].top;
+    if (dy > bodyLineStep * 1.8) break;
+    const cells = splitLineCells(lines[j]);
+    if (cells.length < 2) break;
+    tableRows.push(cells);
+    j += 1;
+  }
+
+  if (tableRows.length < 3) return null;
+
+  const colCount = Math.max(...tableRows.map((r) => r.length));
+  if (colCount < 2 || colCount > 10) return null;
+
+  // Verify column alignment: at least 2 columns share aligned left coordinates across >= 2 rows
+  const firstLefts = firstCells.map((c) => c.left);
+  let alignedRows = 0;
+  for (let r = 1; r < tableRows.length; r += 1) {
+    const alignedCols = tableRows[r].filter((cell) =>
+      firstLefts.some((lx) => Math.abs(lx - cell.left) <= 18),
+    ).length;
+    if (alignedCols >= 2) alignedRows += 1;
+  }
+  if (alignedRows < 2) return null;
+
+  const normalizedRows = tableRows.map((row) => row.map((c) => c.text));
+  return {
+    nextIdx: j,
+    headers: normalizedRows[0],
+    rows: normalizedRows.slice(1),
+  };
+}
+
 export function extractReadingFromPdftohtmlXml(
   bookId: number,
   xml: string,
@@ -350,6 +408,61 @@ export function extractReadingFromPdftohtmlXml(
           i = j;
           continue;
         }
+      }
+
+      // 6b. Grid-aligned tables (`>= 3` multi-segment rows with aligned columns)
+      if (!isTocPage) {
+        const tableRun = detectXmlTableRun(lines, i, stats.bodyLineStep);
+        if (tableRun) {
+          const allRows = [tableRun.headers, ...tableRun.rows];
+          pushBlock({
+            type: 'table',
+            page: pageNum,
+            headers: tableRun.headers,
+            rows: tableRun.rows,
+            text: allRows.map((r) => r.join('\t')).join('\n'),
+            endsWithSentencePunct: true,
+            startsLowercase: false,
+            firstLineIndented: false,
+          });
+          i = tableRun.nextIdx;
+          continue;
+        }
+      }
+
+      // 6c. Bottom-margin footnotes (`[1] ...` or `1. ...` in smaller font near page bottom)
+      const footnoteMatch =
+        line.top >= pageMeta.height * 0.7 &&
+        line.fontSize <= stats.bodySize * 0.94 &&
+        !SECTION_NUM_L2_RE.test(line.text) &&
+        !SECTION_NUM_L3_RE.test(line.text)
+          ? line.text.match(/^(?:\[(\d{1,3})\]|(\d{1,3})[.)]?)\s+([A-ZÁÉÍÓÚÜÑa-záéíóúüñ“"«'].+)$/)
+          : null;
+      if (footnoteMatch) {
+        const fnRef = footnoteMatch[1] ?? footnoteMatch[2];
+        let fnText = line.text.trim();
+        let j = i + 1;
+        while (
+          j < lines.length &&
+          lines[j].top - lines[j - 1].top <= stats.bodyLineStep * 1.4 &&
+          lines[j].fontSize <= stats.bodySize * 0.94 &&
+          !/^(?:\[\d{1,3}\]|\d{1,3}[.)]?)\s+/.test(lines[j].text)
+        ) {
+          fnText = dehyphenateLinePair(fnText, lines[j].text);
+          j += 1;
+        }
+        pushBlock({
+          type: 'footnote',
+          page: pageNum,
+          footnoteRef: fnRef,
+          footnoteId: `fn-${pageNum}-${fnRef}`,
+          text: fnText,
+          endsWithSentencePunct: /[.!?]$/.test(fnText),
+          startsLowercase: false,
+          firstLineIndented: false,
+        });
+        i = j;
+        continue;
       }
 
       // 7. Code blocks (monospace runs or syntax-detected code listings, before heading detection)

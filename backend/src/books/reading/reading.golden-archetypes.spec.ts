@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BookReadingDocument, ReadingChunk } from './reading.types.js';
 import { normalizeReadingDocument } from './reading.normalizer.js';
+import { extractReadingFromPdftohtmlXml } from './reading.xml-blocks.js';
 
 function c(overrides: Partial<ReadingChunk> & Pick<ReadingChunk, 'id' | 'type' | 'page' | 'text'>): ReadingChunk {
   return { offset: 0, mood: 'espera', cues: [], ...overrides };
@@ -163,4 +164,44 @@ describe('reading golden archetypes', () => {
       arch.assert(once);
     });
   }
+
+  it('extracts grid-aligned tables and bottom-margin footnotes from pdftohtml XML (T6)', () => {
+    const xml = [
+      '<pdf2xml>',
+      '<page number="1" position="absolute" top="0" left="0" height="1000" width="800">',
+      '<fontspec id="0" size="14" family="Times" color="#000000"/>',
+      '<fontspec id="1" size="10" family="Times" color="#000000"/>',
+      '<text top="120" left="100" width="500" height="16" font="0">En esta sección comparamos los parámetros del sistema operativo.</text>',
+      '<text top="200" left="100" width="90" height="16" font="0">Campo</text>',
+      '<text top="200" left="300" width="90" height="16" font="0">Tipo</text>',
+      '<text top="200" left="500" width="90" height="16" font="0">Rol</text>',
+      '<text top="224" left="100" width="90" height="16" font="0">bookId</text>',
+      '<text top="224" left="300" width="90" height="16" font="0">int</text>',
+      '<text top="224" left="500" width="90" height="16" font="0">FK</text>',
+      '<text top="248" left="100" width="90" height="16" font="0">status</text>',
+      '<text top="248" left="300" height="16" width="90" font="0">varchar</text>',
+      '<text top="248" left="500" width="90" height="16" font="0">Estado</text>',
+      '<text top="820" left="100" width="480" height="12" font="1">[1] Nota al pie sobre compatibilidad con PostgreSQL 16.</text>',
+      '</page>',
+      '</pdf2xml>',
+    ].join('');
+
+    const doc = normalizeReadingDocument(extractReadingFromPdftohtmlXml(99, xml));
+    expect(doc.extractorVersion).toBe(7);
+    const tableChunk = doc.chunks.find((c) => c.type === 'table');
+    expect(tableChunk).toMatchObject({
+      type: 'table',
+      headers: ['Campo', 'Tipo', 'Rol'],
+      rows: [
+        ['bookId', 'int', 'FK'],
+        ['status', 'varchar', 'Estado'],
+      ],
+    });
+    const fnChunk = doc.chunks.find((c) => c.type === 'footnote');
+    expect(fnChunk).toMatchObject({
+      type: 'footnote',
+      footnoteRef: '1',
+      footnoteId: 'fn-1-1',
+    });
+  });
 });
