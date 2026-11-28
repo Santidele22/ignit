@@ -11,6 +11,7 @@ import { extractReadingFromPdftohtmlXml } from './reading.xml-blocks.js';
 import { countCorruptShortHeadings, hasPartialFontCorruption } from './reading.legibility.js';
 import { normalizeReadingDocument } from './reading.normalizer.js';
 import { applyPdfOutlinesToDocument, extractPdfOutlines } from './reading.pdf-outlines.js';
+import { applySelectiveVlmRescue } from './reading.vlm-rescue.js';
 import {
   applySurgicalPageOcr,
   detectPagesNeedingSurgicalOcr,
@@ -34,7 +35,8 @@ export async function extractReadingFromPdf(
       const ocrMap = await ocrPdfPages(pdfPath, corruptPages);
       const rescuedDoc =
         ocrMap.size > 0 ? applySurgicalPageOcr(xmlDoc, ocrMap) : xmlDoc;
-      const normalized = normalizeReadingDocument(rescuedDoc);
+      const vlmRescued = await applySelectiveVlmRescue(rescuedDoc, pdfPath);
+      const normalized = normalizeReadingDocument(vlmRescued);
       if (!hasPartialFontCorruption(normalized)) {
         return applyPdfOutlinesToDocument(normalized, await outlinesPromise);
       }
