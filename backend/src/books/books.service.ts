@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -14,11 +15,17 @@ import type { PagedResult, PaginationQueryDto } from '../common/pagination/pagin
 import { ensureUserExists, type SessionUserIdentity } from '../users/ensure-user-exists.js';
 import { User } from '../users/entities/user.entity.js';
 import type { CreateBookDto } from './dto/create-book.dto.js';
+import type { CreateFormatReportDto } from './dto/create-format-report.dto.js';
 import type { BookMetricEvent } from './dto/record-book-metric.dto.js';
 import type { UpdateBookDto } from './dto/update-book.dto.js';
 import type { UpdateReadingStateDto } from './dto/update-reading-state.dto.js';
 import { Book, REVIEW_STATUS_PENDING } from './entities/book.entity.js';
 import { DownloadEvent } from './entities/download-event.entity.js';
+import {
+  BookFormatReport,
+  DEFAULT_FORMAT_REPORT_REASON,
+  FORMAT_REPORT_EXCERPT_MAX_LENGTH,
+} from './entities/format-report.entity.js';
 import { ReadingState } from './entities/reading-state.entity.js';
 import {
   assertCanManageBook,
@@ -68,6 +75,9 @@ export class BooksService {
     private readonly usersRepository: Repository<User>,
     @Inject(BOOK_STORAGE)
     private readonly bookStorage: BookStorage,
+    @Optional()
+    @InjectRepository(BookFormatReport)
+    private readonly formatReportsRepository?: Repository<BookFormatReport>,
   ) {}
 
   findAll(where?: FindOptionsWhere<Book>): Promise<Book[]> {
@@ -302,5 +312,78 @@ export class BooksService {
 
     await this.booksRepository.increment({ id: book.id }, columnMap[event], 1);
     return { ok: true };
+  }
+
+  private requireFormatReportsRepository(): Repository<BookFormatReport> {
+    if (!this.formatReportsRepository) {
+      throw new Error('BookFormatReport repository is not configured');
+    }
+    return this.formatReportsRepository;
+  }
+
+  /**
+   * Persists a reader-submitted format telemetry report for a readable book.
+   */
+  async createFormatReport(
+    id: number,
+    dto: CreateFormatReportDto,
+    user?: RouteSessionUser | null,
+  ): Promise<{
+    id: number;
+    bookId: number;
+    chunkId: string;
+    page: number;
+    reason: string;
+    createdAt: Date;
+  }> {
+    const sessionUser = requireSessionUser(user);
+    const book = await this.findOne(id);
+    assertCanReadBook(book, sessionUser);
+
+    const reason =
+      dto.reason?.trim().slice(0, 64) || DEFAULT_FORMAT_REPORT_REASON;
+    const excerpt =
+      typeof dto.excerpt === 'string' && dto.excerpt.length > 0
+        ? dto.excerpt.slice(0, FORMAT_REPORT_EXCERPT_MAX_LENGTH)
+        : null;
+
+    const repo = this.requireFormatReportsRepository();
+    const row = repo.create({
+      bookId: book.id,
+      userId: sessionUser.id,
+      chunkId: dto.chunkId.trim().slice(0, 64),
+      page: dto.page,
+      reason,
+      excerpt,
+    });
+    const saved = await repo.save(row);
+
+    return {
+      id: saved.id,
+      bookId: saved.bookId,
+      chunkId: saved.chunkId,
+      page: saved.page,
+      reason: saved.reason,
+      createdAt: saved.createdAt,
+    };
+  }
+
+  /** Lists reader format reports for a book (admin only), newest first. */
+  async listFormatReports(
+    id: number,
+    user?: RouteSessionUser | null,
+  ): Promise<BookFormatReport[]> {
+    requireSessionUser(user);
+    if (!isAdminUser(user)) {
+      throw new ForbiddenException(
+        'Solo administradores pueden listar los reportes de formato',
+      );
+    }
+    await this.findOne(id);
+    const repo = this.requireFormatReportsRepository();
+    return repo.find({
+      where: { bookId: id },
+      order: { createdAt: 'DESC', id: 'DESC' },
+    });
   }
 }

@@ -9,6 +9,7 @@ import {
 import { getJson, type RequestOptions } from '../../../shared/api/http';
 import {
 	getJson as authorizedGetJson,
+	postJson as authorizedPostJson,
 	putJson as authorizedPutJson,
 } from '../../../shared/api/authorizedHttp';
 import type { Paged } from '../../../shared/api/pagination';
@@ -218,6 +219,13 @@ export async function saveBookReadingState(
 	state: Partial<BookReadingState>,
 ): Promise<void> {
 	await authorizedPutJson(`/books/${id}/reading-state`, state);
+}
+
+export async function reportBookFormat(
+	id: number,
+	payload: { chunkId: string; page: number; reason?: string; excerpt?: string },
+): Promise<void> {
+	await authorizedPostJson(`/books/${id}/format-reports`, payload);
 }
 
 /**

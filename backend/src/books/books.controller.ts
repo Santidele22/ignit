@@ -42,6 +42,7 @@ import { ApiAdminAuth, ApiSessionAuth, ApiUserAuth } from '../common/swagger/api
 import { BooksService } from './books.service.js';
 import { BooksPaginationQueryDto } from './dto/books-pagination.query.dto.js';
 import { CreateBookDto } from './dto/create-book.dto.js';
+import { CreateFormatReportDto } from './dto/create-format-report.dto.js';
 import { RecordBookMetricDto } from './dto/record-book-metric.dto.js';
 import { UpdateBookDto } from './dto/update-book.dto.js';
 import { UpdateReadingStateDto } from './dto/update-reading-state.dto.js';
@@ -323,6 +324,42 @@ export class BooksController {
     @Req() req: { user?: RouteSessionUser | null },
   ) {
     return this.booksService.updateReadingState(id, dto, req.user);
+  }
+
+  @Post(':id/format-reports')
+  @ApiSessionAuth()
+  @ApiOperation({
+    summary: 'Report a formatting or extraction issue in the Vigilia reader',
+    description:
+      'Persists a lightweight format telemetry report for a readable book (`chunkId`, `page`, `reason`, optional `excerpt`). Requires an authenticated session.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiCreatedResponse({ description: 'Created format report' })
+  @ApiBadRequestResponse({ description: 'Invalid format report payload' })
+  @ApiNotFoundResponse({ description: 'Book not found' })
+  createFormatReport(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateFormatReportDto,
+    @Req() req: { user?: RouteSessionUser | null },
+  ) {
+    return this.booksService.createFormatReport(id, dto, req.user);
+  }
+
+  @Get(':id/format-reports')
+  @Roles(['admin'])
+  @ApiAdminAuth()
+  @ApiOperation({
+    summary: 'List format reports for a book (admin only)',
+    description: 'Returns reader format telemetry reports for the book, newest first.',
+  })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiOkResponse({ description: 'Format reports for the book' })
+  @ApiNotFoundResponse({ description: 'Book not found' })
+  listFormatReports(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user?: RouteSessionUser | null },
+  ) {
+    return this.booksService.listFormatReports(id, req.user);
   }
 
   @Delete(':id')

@@ -4,8 +4,9 @@ import {
 	removeWordFromState,
 } from '../../features/book/lib/reader';
 import { annotationText, appendRailWordItem, companionSpans } from './annotations';
+import { reportBookFormat } from '../../features/book/api/books';
 import { getDisplayItems } from './doc';
-import { body, delMarkBtn, kwBtn, rail, readerArticle, selbar, stage } from './dom';
+import { body, delMarkBtn, kwBtn, rail, readerArticle, reportFormatBtn, selbar, stage } from './dom';
 import { announce, escapeHtml } from './feedback';
 import { getPrefs } from './prefs';
 import { ensureItemRenderedAndScroll } from './renderWindow';
@@ -78,6 +79,32 @@ export function initMarkActions(): void {
 			getActiveEditSpan() ?? (selection ? findIntersectingSubOrKw(selection) : null);
 		if (targetSpan) {
 			removeSpanAndState(targetSpan);
+		}
+		window.getSelection()?.removeAllRanges();
+		hideSelbar();
+	});
+
+	reportFormatBtn?.addEventListener('click', () => {
+		const range = getSelRange();
+		const node = range?.commonAncestorContainer ?? getActiveEditSpan();
+		const hostPara = node
+			? node.nodeType === 1
+				? (node as Element).closest<HTMLElement>('[data-chunk-id]')
+				: node.parentElement?.closest<HTMLElement>('[data-chunk-id]')
+			: null;
+		const chunkId = hostPara?.dataset.chunkId;
+		const page = Number(hostPara?.dataset.page || 1);
+		const excerpt = (range?.toString() || hostPara?.textContent || '').trim().slice(0, 380);
+		const bookId = Number(body.dataset.bookId || 0);
+		if (chunkId && Number.isInteger(bookId) && bookId > 0) {
+			void reportBookFormat(bookId, {
+				chunkId,
+				page: Number.isFinite(page) && page >= 1 ? page : 1,
+				reason: 'broken_layout',
+				...(excerpt ? { excerpt } : {}),
+			})
+				.then(() => announce('error de formato reportado · gracias'))
+				.catch(() => announce('no se pudo enviar el reporte'));
 		}
 		window.getSelection()?.removeAllRanges();
 		hideSelbar();

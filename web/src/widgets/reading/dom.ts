@@ -74,3 +74,4 @@ export const delMarkBtn = document.getElementById('delMarkBtn') as HTMLButtonEle
 export const delSep = document.getElementById('delSep');
 export const kwBtn = document.getElementById('kwBtn') as HTMLButtonElement | null;
 export const kwSep = document.getElementById('kwSep');
+export const reportFormatBtn = document.getElementById('reportFormatBtn') as HTMLButtonElement | null;
