@@ -4,11 +4,13 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { bodyParserEnabled } from './auth/auth-mode.js';
+import { runProdMigrations } from './database/run-migrations.js';
 import { corsOrigins } from './http/cors-origins.js';
 import { setupSwagger } from './http/swagger.js';
 import { trustProxyHops } from './http/trust-proxy.js';
 
 async function bootstrap() {
+  await runProdMigrations();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: bodyParserEnabled,
     instrument: ObserveInstrument,

@@ -21,7 +21,9 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "seed:admin": "pnpm build && node dist/database/seed-admin.js",
-    "db:sync": "pnpm build && node dist/database/sync-schema.js"
+    "db:sync": "pnpm build && node dist/database/sync-schema.js",
+    "migration:run": "pnpm build && node dist/database/run-migrations.js",
+    "migration:show": "pnpm build && node dist/database/run-migrations.js --show"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1157.0",
