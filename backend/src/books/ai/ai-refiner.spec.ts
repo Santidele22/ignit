@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookReadingDocument, ReadingChunk } from '../reading/reading.types.js';
 import { applyRefinementPatches, parseRefinerPatches } from './ai-refiner.parser.js';
-import { formatChunkLine, selectRefinerCandidateBatches } from './ai-refiner.prompt.js';
+import {
+  formatChunkLine,
+  scoreRefinerChunkRisk,
+  selectRefinerCandidateBatches,
+} from './ai-refiner.prompt.js';
 import { refineReadingDocument } from './ai-refiner.service.js';
 
 function makeChunk(overrides: Partial<ReadingChunk> & { id: string }): ReadingChunk {
@@ -324,5 +328,107 @@ describe('selectRefinerCandidates & refineReadingDocument', () => {
     const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body.response_format).toEqual({ type: 'json_object' });
     expect(res.summary.applied).toBe(false);
+  });
+
+  it('scores anomalies (mojibake, mid-sentence page splits, clutter, late-book position) higher than clean prose', () => {
+    const cleanEarly = makeChunk({
+      id: 'clean-1',
+      page: 2,
+      text: `${'Oración limpia y completa con puntuación correcta. '.repeat(5)}Fin.`,
+    });
+    const shortHeading = makeChunk({
+      id: 'short-heading',
+      page: 2,
+      text: 'Capítulo IV',
+    });
+    const mojibakeLate = makeChunk({
+      id: 'mojibake-late',
+      page: 120,
+      text: `${'Texto normal pero con glifo roto \uFFFD y Ã± en el medio. '.repeat(4)}Fin.`,
+    });
+    const splitPrev = makeChunk({
+      id: 'split-prev',
+      page: 121,
+      text: `${'La frase quedó inconclusa al pie de la página porque '.repeat(4)}continuaba`,
+    });
+    const splitNext = makeChunk({
+      id: 'split-next',
+      page: 122,
+      text: `${'en la página siguiente con letra minúscula inicial. '.repeat(4)}Cierra.`,
+    });
+
+    expect(scoreRefinerChunkRisk(cleanEarly)).toBe(0);
+    expect(scoreRefinerChunkRisk(shortHeading)).toBeGreaterThan(scoreRefinerChunkRisk(cleanEarly));
+    expect(scoreRefinerChunkRisk(mojibakeLate)).toBeGreaterThan(scoreRefinerChunkRisk(shortHeading));
+    expect(scoreRefinerChunkRisk(splitNext, splitPrev)).toBeGreaterThan(
+      scoreRefinerChunkRisk(shortHeading),
+    );
+  });
+
+  it('prioritizes corrupted and split chunks near the end of a long book (>25k chars) and preserves reading order', () => {
+    const chunks: ReadingChunk[] = [];
+    // >25k chars of clean early prose + frontmatter/short clean candidates exceeding 20k batch budget
+    for (let i = 0; i < 160; i += 1) {
+      const isShortClean = i >= 40 && i < 120;
+      chunks.push(
+        makeChunk({
+          id: `early-${i}`,
+          page: Math.floor(i / 2) + 1,
+          offset: i * 260,
+          text: isShortClean
+            ? `Párrafo corto limpio número ${i} con texto suficiente para ocupar presupuesto del lote inicial.`
+            : `${'Prosa narrativa limpia y bien puntuada en capítulos iniciales. '.repeat(5)}Fin.`,
+        }),
+      );
+    }
+
+    const lateCorrupt = makeChunk({
+      id: 'late-corrupt',
+      page: 90,
+      offset: 36_000,
+      text: `${'Párrafo largo tardío con artefacto \uFFFD y mojibake Ã±Ã¡ visible. '.repeat(4)}Fin.`,
+    });
+    const lateSplitA = makeChunk({
+      id: 'late-split-a',
+      page: 95,
+      offset: 38_000,
+      text: `${'Oración extensa hacia el final del libro que se corta cuando '.repeat(4)}el protagonista`,
+    });
+    const lateSplitB = makeChunk({
+      id: 'late-split-b',
+      page: 96,
+      offset: 38_400,
+      text: `${'abre la puerta del archivo antiguo sin hacer ruido. '.repeat(4)}Fin.`,
+    });
+
+    chunks.push(lateCorrupt, lateSplitA, lateSplitB);
+
+    const totalEarlyChars = chunks
+      .slice(0, 160)
+      .reduce((acc, c) => acc + c.text.length, 0);
+    expect(totalEarlyChars).toBeGreaterThan(25_000);
+
+    // Tight budget: 1 batch (10,000 chars) cannot fit all early candidates (>20k chars),
+    // yet must still select the high-risk late-book chunks.
+    const singleBatch = selectRefinerCandidateBatches(makeDoc(chunks), 1);
+    expect(singleBatch).toHaveLength(1);
+    const singleIds = singleBatch[0].map((c) => c.id);
+    expect(singleIds).toContain('late-corrupt');
+    expect(singleIds).toContain('late-split-a');
+    expect(singleIds).toContain('late-split-b');
+
+    // Reading order must be preserved within each batch and across selected batches
+    const indexById = new Map(chunks.map((c, idx) => [c.id, idx]));
+    const multiBatches = selectRefinerCandidateBatches(makeDoc(chunks), 2);
+    expect(multiBatches).toHaveLength(2);
+    const multiIds = multiBatches.flat().map((c) => c.id);
+    expect(multiIds).toContain('late-corrupt');
+    expect(multiIds).toContain('late-split-a');
+    expect(multiIds).toContain('late-split-b');
+
+    const flatIndices = multiBatches.flat().map((c) => indexById.get(c.id)!);
+    for (let i = 1; i < flatIndices.length; i += 1) {
+      expect(flatIndices[i]).toBeGreaterThan(flatIndices[i - 1]);
+    }
   });
 });

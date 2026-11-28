@@ -6,6 +6,12 @@ const CHUNK_PREVIEW_LIMIT = 240;
 const REFINER_CHAR_BUDGET = 10_000;
 
 const SENTENCE_END_RE = /[.!?…"»)\]]\s*$/;
+const MOJIBAKE_RE = /\uFFFD|Ã[¡©­³º±¼¤¶¸]|â€[™œ”˜]|Â[¡¿°º]/g;
+const CLUTTER_HINT_RE =
+  /\b(?:ePUB|Calibre|Le\s+Libros|Lectulandia|epublibre|z-lib|Descargar\s+Libros|Lorem\s+ipsum|ToUnicode|Imagen\s+svg)\b/i;
+const TOC_LEADER_RE = /\.{3,}\s*\d+\s*$/;
+const LOWERCASE_START_RE = /^\p{Ll}/u;
+const WEIRD_CHAR_RE = /[^\p{L}\p{N}\s.,;:!?¡¿"'«»—–\-()[\]…/*%+$€£@#&=_~<>\\|]/gu;
 
 export const REFINER_SYSTEM_PROMPT = [
   'Sos el diagramador editorial de Ignit (lector Vigilia).',
@@ -35,56 +41,165 @@ export const REFINER_PASS2_SYSTEM_PROMPT = [
 ].join('\n');
 
 /**
- * Splits structurally interesting chunks (front matter + short/ambiguous
- * blocks + page-boundary splits) into batches of up to `REFINER_CHAR_BUDGET`
- * characters (capped at `maxBatches`) so multi-chapter books are covered
- * beyond the first 18k characters.
+ * Computes a deterministic structural/OCR risk score for a chunk so high-risk
+ * anomalies anywhere in a long book are prioritized over clean early pages.
+ */
+export function scoreRefinerChunkRisk(
+  chunk: ReadingChunk,
+  prev?: ReadingChunk,
+  next?: ReadingChunk,
+): number {
+  const text = chunk.text.trim();
+  if (!text) return 10;
+
+  let score = 0;
+
+  const mojibakeMatches = text.match(MOJIBAKE_RE);
+  if (mojibakeMatches) {
+    score += 45 + Math.min(25, (mojibakeMatches.length - 1) * 10);
+  }
+
+  const weirdMatches = text.match(WEIRD_CHAR_RE);
+  if (weirdMatches) {
+    const weirdRatio = weirdMatches.length / text.length;
+    score += weirdRatio >= 0.15 || weirdMatches.length >= 3 ? 35 : 15;
+  }
+
+  const nonSpaceCount = text.replace(/\s+/g, '').length;
+  const letterCount = (text.match(/\p{L}/gu) ?? []).length;
+  if (
+    nonSpaceCount >= 3 &&
+    letterCount / nonSpaceCount < 0.45 &&
+    chunk.type !== 'code' &&
+    chunk.type !== 'toc'
+  ) {
+    score += 25;
+  }
+
+  if (CLUTTER_HINT_RE.test(text)) {
+    score += 30;
+  }
+
+  if (
+    prev &&
+    prev.page !== chunk.page &&
+    prev.type === 'para' &&
+    !SENTENCE_END_RE.test(prev.text)
+  ) {
+    score += LOWERCASE_START_RE.test(text) ? 45 : 25;
+  }
+
+  if (
+    next &&
+    chunk.page !== next.page &&
+    chunk.type === 'para' &&
+    !SENTENCE_END_RE.test(text)
+  ) {
+    score += LOWERCASE_START_RE.test(next.text.trim()) ? 45 : 25;
+  }
+
+  if (chunk.zone === 'frontmatter' || chunk.zone === 'backmatter' || chunk.zone === 'toc') {
+    score += 12;
+  }
+
+  if (chunk.type === 'para' && TOC_LEADER_RE.test(text)) {
+    score += 18;
+  }
+
+  if (text.length <= 160) {
+    if (chunk.type === 'para' && text.length <= 80 && !SENTENCE_END_RE.test(text)) {
+      score += 15;
+    } else if (chunk.type === 'para' && !SENTENCE_END_RE.test(text)) {
+      score += 10;
+    } else if (text.length <= 80) {
+      score += 6;
+    } else {
+      score += 3;
+    }
+  }
+
+  if (chunk.type !== 'para') {
+    score += 6;
+  }
+
+  if (score > 0) {
+    const positionBonus =
+      chunk.page > 1
+        ? Math.floor(Math.log10(chunk.page) * 6)
+        : Math.floor(chunk.offset / 5000);
+    if (positionBonus > 0) {
+      score += Math.min(12, positionBonus);
+    }
+  }
+
+  return score;
+}
+
+/**
+ * Ranks structurally risky chunks (OCR/mojibake anomalies, page-boundary
+ * splits, short ambiguous blocks, frontmatter/backmatter clutter) by
+ * descending risk score up to `REFINER_CHAR_BUDGET` * `maxBatches`, then
+ * re-orders selected chunks in original reading order for coherent merging.
  */
 export function selectRefinerCandidateBatches(
   document: BookReadingDocument,
   maxBatches = 8,
 ): ReadingChunk[][] {
   const chunks = document.chunks;
-  if (chunks.length === 0) {
+  if (chunks.length === 0 || maxBatches <= 0) {
     return [];
   }
 
-  const candidates: ReadingChunk[] = [];
-  const seen = new Set<string>();
-  const pushCandidate = (chunk: ReadingChunk) => {
-    if (seen.has(chunk.id)) return;
-    seen.add(chunk.id);
-    candidates.push(chunk);
-  };
+  interface ScoredCandidate {
+    chunk: ReadingChunk;
+    index: number;
+    score: number;
+    lineLen: number;
+  }
 
+  const candidates: ScoredCandidate[] = [];
   for (let i = 0; i < chunks.length; i += 1) {
     const chunk = chunks[i];
-    const next = chunks[i + 1];
+    const risk = scoreRefinerChunkRisk(chunk, chunks[i - 1], chunks[i + 1]);
     const isFrontMatter = i < FRONT_MATTER_LIMIT;
-    const isAmbiguousShort = chunk.text.length <= 160;
-    const isSpecialType = chunk.type !== 'para';
-    const isBrokenPageSplit =
-      Boolean(next) &&
-      chunk.page !== next.page &&
-      chunk.type === 'para' &&
-      !SENTENCE_END_RE.test(chunk.text);
-
-    if (isFrontMatter || isAmbiguousShort || isSpecialType || isBrokenPageSplit) {
-      pushCandidate(chunk);
-      if (isBrokenPageSplit && next) {
-        pushCandidate(next);
-      }
+    if (risk > 0 || isFrontMatter) {
+      candidates.push({
+        chunk,
+        index: i,
+        score: isFrontMatter ? Math.max(1, risk) : risk,
+        lineLen: formatChunkLine(chunk).length + 1,
+      });
     }
   }
 
   if (candidates.length === 0) return [];
 
+  candidates.sort((a, b) => b.score - a.score || a.index - b.index);
+
+  const maxLineLen = candidates.reduce((max, item) => Math.max(max, item.lineLen), 0);
+  const perBatchBudget =
+    maxBatches === 1
+      ? REFINER_CHAR_BUDGET
+      : Math.max(1, REFINER_CHAR_BUDGET - Math.min(maxLineLen, REFINER_CHAR_BUDGET - 1));
+  const totalBudget = maxBatches * perBatchBudget;
+
+  const selected: ScoredCandidate[] = [];
+  let selectedChars = 0;
+  for (const item of candidates) {
+    if (selected.length > 0 && selectedChars + item.lineLen > totalBudget) {
+      continue;
+    }
+    selected.push(item);
+    selectedChars += item.lineLen;
+  }
+
+  selected.sort((a, b) => a.index - b.index);
+
   const batches: ReadingChunk[][] = [];
   let current: ReadingChunk[] = [];
   let currentChars = 0;
 
-  for (const chunk of candidates) {
-    const lineLen = formatChunkLine(chunk).length + 1;
+  for (const { chunk, lineLen } of selected) {
     if (current.length > 0 && currentChars + lineLen > REFINER_CHAR_BUDGET) {
       batches.push(current);
       if (batches.length >= maxBatches) break;
