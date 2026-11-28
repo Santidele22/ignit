@@ -5,12 +5,14 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  Post,
   Query,
   Req,
   Res,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -24,6 +26,7 @@ import { ApiAdminAuth } from '../../common/swagger/api-decorators.js';
 import { requireSessionUser } from '../lib/book-access.js';
 import { BooksAdminService } from './books-admin.service.js';
 import { AdminFormatReportsQueryDto } from './dto/admin-format-reports-query.dto.js';
+import { AuditFormatReportsDto } from './dto/audit-format-reports.dto.js';
 import { UpdateFormatReportDto } from './dto/update-format-report.dto.js';
 
 /**
@@ -46,6 +49,30 @@ export class FormatReportsAdminController {
   @ApiBadRequestResponse({ description: 'Invalid filter or pagination parameters' })
   list(@Query() query: AdminFormatReportsQueryDto) {
     return this.booksAdminService.listFormatReports(query);
+  }
+
+  @Post('audit')
+  @ApiOperation({
+    summary: 'Run deterministic reading quality audit and batch issues into Errores (admin only)',
+  })
+  @ApiCreatedResponse({ description: 'Audit summary counts' })
+  audit(@Body() dto: AuditFormatReportsDto) {
+    return this.booksAdminService.auditFormatReports(dto ?? {});
+  }
+
+  @Post('books/:bookId/reextract')
+  @ApiOperation({
+    summary: 'Re-extract a book with current deterministic rules and auto-resolve fixed reports (admin only)',
+  })
+  @ApiParam({ name: 'bookId', type: Number })
+  @ApiCreatedResponse({ description: 'Re-extraction and resolution summary' })
+  @ApiNotFoundResponse({ description: 'Book or source file not found' })
+  reextractBook(
+    @Param('bookId', ParseIntPipe) bookId: number,
+    @Req() req: { user?: RouteSessionUser | null },
+  ) {
+    const user = requireSessionUser(req.user);
+    return this.booksAdminService.reextractAndResolveBook(bookId, user.id);
   }
 
   @Patch(':id')

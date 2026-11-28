@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { auditReadingDocument, MAX_AUDIT_ISSUES_PER_BOOK } from './reading.audit.js';
+import type { BookReadingDocument, ReadingChunk } from './reading.types.js';
+
+function chunk(overrides: Partial<ReadingChunk> & { id: string }): ReadingChunk {
+  return {
+    type: 'para',
+    page: 1,
+    offset: 0,
+    text: 'Texto normal de ejemplo.',
+    mood: 'espera',
+    cues: [],
+    ...overrides,
+  };
+}
+
+function doc(chunks: ReadingChunk[], overrides: Partial<BookReadingDocument> = {}): BookReadingDocument {
+  return {
+    bookId: '1',
+    pdfPages: 10,
+    ocrPending: false,
+    extractorVersion: 7,
+    chunks,
+    ...overrides,
+  };
+}
+
+describe('auditReadingDocument (Phase 2 deterministic auditor)', () => {
+  it('flags empty or ocrPending documents as missing_content', () => {
+    const emptyRes = auditReadingDocument(doc([], { ocrPending: true }));
+    expect(emptyRes).toHaveLength(1);
+    expect(emptyRes[0]).toMatchObject({
+      chunkId: 'audit-empty',
+      reason: 'missing_content',
+      rule: 'empty_document',
+    });
+  });
+
+  it('flags replacement/PUA chars, mojibake, and hyphen line breaks as ocr_noise', () => {
+    const res = auditReadingDocument(
+      doc([
+        chunk({ id: 'c-1-1', page: 1, text: 'Palabra rota \uFFFD aquí.' }),
+        chunk({ id: 'c-2-1', page: 2, text: 'Texto con Ã¡cido y mojibake.' }),
+        chunk({ id: 'c-3-1', page: 3, text: 'Una pala- bra partida en el medio.' }),
+      ]),
+    );
+
+    expect(res.map((i) => i.rule)).toEqual([
+      'replacement_or_pua_chars',
+      'mojibake_sequence',
+      'hyphen_line_break',
+    ]);
+    expect(res.every((i) => i.reason === 'ocr_noise')).toBe(true);
+  });
+
+  it('flags split code blocks across pages and unmerged cross-page paragraphs', () => {
+    const res = auditReadingDocument(
+      doc([
+        chunk({ id: 'c-1-1', page: 1, type: 'code', text: 'function a() {' }),
+        chunk({ id: 'c-2-1', page: 2, type: 'code', text: '  return 1;\n}' }),
+        chunk({
+          id: 'c-3-1',
+          page: 3,
+          type: 'para',
+          text: 'Este párrafo quedó cortado justo antes de terminar la',
+        }),
+        chunk({
+          id: 'c-4-1',
+          page: 4,
+          type: 'para',
+          text: 'oración en la página siguiente.',
+        }),
+      ]),
+    );
+
+    expect(res.map((i) => [i.reason, i.rule])).toEqual([
+      ['split_code', 'split_code_block'],
+      ['broken_layout', 'unmerged_cross_page_sentence'],
+    ]);
+  });
+
+  it('flags overlong headings and repeated running headers', () => {
+    const longTitle = 'A'.repeat(190);
+    const res = auditReadingDocument(
+      doc([
+        chunk({ id: 'h-1', page: 1, type: 'heading', text: longTitle }),
+        chunk({ id: 'h-2', page: 2, type: 'heading', text: 'Capítulo Repetido' }),
+        chunk({ id: 'h-3', page: 3, type: 'heading', text: 'Capítulo Repetido' }),
+        chunk({ id: 'h-4', page: 4, type: 'heading', text: 'Capítulo Repetido' }),
+      ]),
+    );
+
+    expect(res.map((i) => i.rule)).toEqual([
+      'overlong_heading',
+      'repeated_running_header',
+    ]);
+  });
+
+  it('flags mid-book empty page gaps and caps total issues per book', () => {
+    const manyBroken = Array.from({ length: 25 }, (_, idx) =>
+      chunk({ id: `c-${idx + 1}-1`, page: idx + 1, text: `Corrupt \uFFFD ${idx}` }),
+    );
+    const capped = auditReadingDocument(doc(manyBroken, { pdfPages: 30 }));
+    expect(capped).toHaveLength(MAX_AUDIT_ISSUES_PER_BOOK);
+
+    const gapRes = auditReadingDocument(
+      doc(
+        [
+          chunk({ id: 'c-1-1', page: 1, text: 'Inicio limpio.' }),
+          chunk({ id: 'c-4-1', page: 4, text: 'Página cuatro limpia.' }),
+        ],
+        { pdfPages: 6 },
+      ),
+    );
+    expect(gapRes.some((i) => i.rule === 'empty_page_gap' && i.page === 2)).toBe(true);
+  });
+});

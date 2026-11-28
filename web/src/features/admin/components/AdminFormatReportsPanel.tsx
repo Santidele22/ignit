@@ -5,6 +5,8 @@ import {
 	FORMAT_REPORT_STATUS_LABELS,
 	adminFormatReportScreenshotUrl,
 	fetchAdminFormatReports,
+	reextractBookAndResolveReports,
+	runAdminFormatAudit,
 	updateAdminFormatReport,
 	type AdminFormatReport,
 	type AdminFormatReportsPage,
@@ -36,6 +38,8 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 	const [busyId, setBusyId] = createSignal<number | null>(null);
 	const [notes, setNotes] = createSignal<Record<number, string>>({});
 	const [expandedShotId, setExpandedShotId] = createSignal<number | null>(null);
+	const [auditing, setAuditing] = createSignal(false);
+	const [reextractingBookId, setReextractingBookId] = createSignal<number | null>(null);
 
 	const rows = () => pageData()?.items ?? [];
 	const windowView = () =>
@@ -99,6 +103,44 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 		void load(1, next);
 	}
 
+	async function handleRunAudit() {
+		if (auditing()) return;
+		setAuditing(true);
+		setError(null);
+		try {
+			const res = await runAdminFormatAudit({ limit: 20 });
+			props.onAnnounce(
+				`Auditoría lista: ${res.auditedBooks} libros revisados, ${res.reportsCreated} nuevos errores, ${res.reportsUpdated} actualizados.`,
+			);
+			await load(1, statusFilter());
+		} catch (cause) {
+			setError(
+				cause instanceof Error ? cause.message : 'No se pudo ejecutar la auditoría.',
+			);
+		} finally {
+			setAuditing(false);
+		}
+	}
+
+	async function handleReextractBook(bookId: number) {
+		if (reextractingBookId() !== null) return;
+		setReextractingBookId(bookId);
+		setError(null);
+		try {
+			const res = await reextractBookAndResolveReports(bookId);
+			props.onAnnounce(
+				`Libro #${bookId} re-extraído (${res.totalChunks} bloques): ${res.resolvedReports} reportes resueltos automáticamente.`,
+			);
+			await load(page(), statusFilter());
+		} catch (cause) {
+			setError(
+				cause instanceof Error ? cause.message : 'No se pudo re-extraer el libro.',
+			);
+		} finally {
+			setReextractingBookId(null);
+		}
+	}
+
 	onMount(() => {
 		void load(1, 'open');
 	});
@@ -120,14 +162,24 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 						)}
 					</For>
 				</div>
-				<button
-					type="button"
-					class="btn-secondary"
-					disabled={loading()}
-					onClick={() => void load(page(), statusFilter())}
-				>
-					{loading() ? 'Actualizando…' : 'Actualizar'}
-				</button>
+				<div style="display:flex;gap:8px;flex-wrap:wrap;">
+					<button
+						type="button"
+						class="btn-secondary"
+						disabled={auditing() || loading()}
+						onClick={() => void handleRunAudit()}
+					>
+						{auditing() ? 'Auditando catálogo…' : 'Auditar catálogo'}
+					</button>
+					<button
+						type="button"
+						class="btn-secondary"
+						disabled={loading()}
+						onClick={() => void load(page(), statusFilter())}
+					>
+						{loading() ? 'Actualizando…' : 'Actualizar'}
+					</button>
+				</div>
 			</div>
 
 			<Show when={error()}>
@@ -175,6 +227,11 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 											</Show>
 										</div>
 										<div class="report-badges">
+											<Show when={report.metadata?.source === 'auto_audit'}>
+												<span class="metric-pill" title="Detectado por auditoría determinista">
+													<strong>Auto</strong>
+												</span>
+											</Show>
 											<Show when={report.reportCount > 1}>
 												<span class="metric-pill" title="Reportes agrupados">
 													<strong>×{report.reportCount}</strong> reportes
@@ -303,6 +360,16 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 												Reabrir
 											</button>
 										</Show>
+										<button
+											type="button"
+											class="btn-secondary"
+											disabled={reextractingBookId() === report.bookId}
+											onClick={() => void handleReextractBook(report.bookId)}
+										>
+											{reextractingBookId() === report.bookId
+												? 'Re-extrayendo…'
+												: 'Re-extraer libro'}
+										</button>
 									</div>
 								</article>
 							);

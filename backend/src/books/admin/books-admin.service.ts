@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Injectable, Inject, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { FindOptionsWhere, Repository } from 'typeorm';
+import { In, type FindOptionsWhere, type Repository } from 'typeorm';
 import { paginate } from '../../common/pagination/paginate.js';
 import type { PagedResult } from '../../common/pagination/pagination.dto.js';
 import { applyRefinementPatches, validateRefinerPatches } from '../ai/ai-refiner.parser.js';
@@ -20,7 +20,9 @@ import { findBookOrFail } from '../lib/book-lookup.js';
 import { loadBookFirewallReport } from '../lib/book-firewall-report.js';
 import { readingDeterministicJsonKey, readingJsonKey } from '../lib/book-sidecar-keys.js';
 import type { PdfFirewallReport } from '../pdf-firewall/pdf-firewall.types.js';
+import { readBookIgb1 } from '../igb/igb1.storage.js';
 import { extractReadingFromPdf } from '../reading/book-reading.extractor.js';
+import { auditReadingDocument } from '../reading/reading.audit.js';
 import { extractReadingFromEpub } from '../reading/reading.epub.js';
 import { detectBookFormat, detectBookFormatFromHeader } from '../pdf.util.js';
 import {
@@ -29,7 +31,11 @@ import {
   writeBookDeterministicReadingJson,
   writeBookReadingJson,
 } from '../reading/reading.state.js';
-import type { AiRefinementSummary, BookReadingDocument } from '../reading/reading.types.js';
+import {
+  READING_EXTRACTOR_VERSION,
+  type AiRefinementSummary,
+  type BookReadingDocument,
+} from '../reading/reading.types.js';
 import { BOOK_STORAGE } from '../storage/book-storage.js';
 import type { BookStorage } from '../storage/book-storage.js';
 import {
@@ -40,6 +46,7 @@ import {
 } from './book-review.js';
 import type { AdminBooksQueryDto } from './dto/admin-books-query.dto.js';
 import type { AdminFormatReportsQueryDto } from './dto/admin-format-reports-query.dto.js';
+import type { AuditFormatReportsDto } from './dto/audit-format-reports.dto.js';
 import type { ReviewBookDto } from './dto/review-book.dto.js';
 import type { UnpublishBookDto } from './dto/unpublish-book.dto.js';
 import type { UpdateFormatReportDto } from './dto/update-format-report.dto.js';
@@ -517,6 +524,132 @@ export class BooksAdminService {
     return {
       buffer,
       mimeType: report.screenshotMime || 'image/png',
+    };
+  }
+
+  /**
+   * Runs the deterministic `auditReadingDocument` checks across one book or a
+   * batch of published books, upserting deduplicated `open` reports into
+   * `book_format_reports` without inflating `reportCount` on repeated audits.
+   */
+  async auditFormatReports(dto: AuditFormatReportsDto): Promise<{
+    auditedBooks: number;
+    issuesFound: number;
+    reportsCreated: number;
+    reportsUpdated: number;
+  }> {
+    const repo = this.requireFormatReportsRepository();
+    const books =
+      dto.bookId !== undefined
+        ? [await findBookOrFail(this.booksRepository, dto.bookId)]
+        : await this.booksRepository.find({
+            where: { published: true, reviewStatus: 'approved' },
+            order: { id: 'DESC' },
+            take: Math.min(Math.max(dto.limit ?? 20, 1), 50),
+          });
+
+    let auditedBooks = 0;
+    let issuesFound = 0;
+    let reportsCreated = 0;
+    let reportsUpdated = 0;
+
+    for (const book of books) {
+      const fromIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
+      const doc = fromIgb ?? (await this.loadReadingSidecar(book.id, 'current'));
+      if (!doc) continue;
+
+      auditedBooks += 1;
+      const issues = auditReadingDocument(doc);
+      issuesFound += issues.length;
+
+      for (const issue of issues) {
+        const meta = JSON.stringify({
+          source: 'auto_audit',
+          rule: issue.rule,
+          extractorVersion: doc.extractorVersion ?? null,
+        });
+        const existing = await repo.findOne({
+          where: {
+            bookId: book.id,
+            chunkId: issue.chunkId,
+            reason: issue.reason,
+            status: 'open',
+          },
+        });
+
+        if (existing) {
+          existing.description = existing.description ?? issue.description;
+          existing.excerpt = existing.excerpt ?? (issue.excerpt || null);
+          if (!existing.metadata) existing.metadata = meta;
+          await repo.save(existing);
+          reportsUpdated += 1;
+        } else {
+          const row = repo.create({
+            bookId: book.id,
+            userId: 'system:audit',
+            chunkId: issue.chunkId,
+            page: issue.page,
+            reason: issue.reason,
+            excerpt: issue.excerpt || null,
+            description: issue.description,
+            metadata: meta,
+            status: 'open',
+            reportCount: 1,
+          });
+          await repo.save(row);
+          reportsCreated += 1;
+        }
+      }
+    }
+
+    return { auditedBooks, issuesFound, reportsCreated, reportsUpdated };
+  }
+
+  /**
+   * Re-extracts a book with the latest deterministic rules, re-audits the
+   * output, and automatically marks any resolved `open` / `in_progress`
+   * reports for that book as `fixed`.
+   */
+  async reextractAndResolveBook(
+    bookId: number,
+    adminUserId: string,
+  ): Promise<{
+    bookId: number;
+    totalChunks: number;
+    resolvedReports: number;
+    remainingIssues: number;
+  }> {
+    const summary = await this.reextractReading(bookId);
+    const updatedDoc = await this.loadReadingSidecar(bookId, 'current');
+    const remaining = updatedDoc ? auditReadingDocument(updatedDoc) : [];
+    const remainingReasons = new Set(remaining.map((issue) => issue.reason));
+
+    const repo = this.requireFormatReportsRepository();
+    const activeReports = await repo.find({
+      where: {
+        bookId,
+        status: In(['open', 'in_progress']),
+      },
+    });
+
+    let resolvedReports = 0;
+    const now = new Date();
+    for (const report of activeReports) {
+      if (!remainingReasons.has(report.reason as never)) {
+        report.status = 'fixed';
+        report.resolvedAt = now;
+        report.resolvedBy = adminUserId;
+        report.resolutionNote = `Resuelto tras re-extracción determinista v${READING_EXTRACTOR_VERSION}`;
+        await repo.save(report);
+        resolvedReports += 1;
+      }
+    }
+
+    return {
+      bookId,
+      totalChunks: summary.totalChunks,
+      resolvedReports,
+      remainingIssues: remaining.length,
     };
   }
 }

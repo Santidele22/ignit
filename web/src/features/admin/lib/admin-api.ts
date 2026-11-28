@@ -292,3 +292,34 @@ export const FORMAT_REPORT_STATUS_LABELS: Record<FormatReportStatus, string> = {
 	fixed: 'Resuelto',
 	wontfix: 'Descartado',
 };
+
+export type AuditFormatReportsResult = {
+	auditedBooks: number;
+	issuesFound: number;
+	reportsCreated: number;
+	reportsUpdated: number;
+};
+
+export type ReextractBookReportsResult = {
+	bookId: number;
+	totalChunks: number;
+	resolvedReports: number;
+	remainingIssues: number;
+};
+
+/** `POST /admin/format-reports/audit` — runs deterministic catalog quality audit. */
+export function runAdminFormatAudit(
+	body: { bookId?: number; limit?: number } = {},
+): Promise<AuditFormatReportsResult> {
+	return postJsonReturning<AuditFormatReportsResult>('/admin/format-reports/audit', body);
+}
+
+/** `POST /admin/format-reports/books/:bookId/reextract` — re-extracts & auto-resolves fixed reports. */
+export function reextractBookAndResolveReports(
+	bookId: number,
+): Promise<ReextractBookReportsResult> {
+	return postJsonReturning<ReextractBookReportsResult>(
+		`/admin/format-reports/books/${bookId}/reextract`,
+		{},
+	);
+}

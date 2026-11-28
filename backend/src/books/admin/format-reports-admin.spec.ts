@@ -95,7 +95,16 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
       }),
     ];
 
-    const booksRepo = {} as Repository<Book>;
+    const booksRepo = {
+      find: vi.fn(async () => [
+        { id: 777, title: 'Clean Code', author: 'Robert Martin', published: true, reviewStatus: 'approved' } as Book,
+      ]),
+      findOne: vi.fn(async ({ where }: { where: { id: number } }) =>
+        where.id === 777
+          ? ({ id: 777, title: 'Clean Code', author: 'Robert Martin', published: true, reviewStatus: 'approved' } as Book)
+          : null,
+      ),
+    } as unknown as Repository<Book>;
     const filterReports = (
       where?: Partial<Pick<BookFormatReport, 'status' | 'reason' | 'bookId'>>,
     ) =>
@@ -107,6 +116,9 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
       );
 
     const formatReportsRepo = {
+      create: vi.fn((dto: Partial<BookFormatReport>) =>
+        Object.assign(new BookFormatReport(), dto),
+      ),
       find: vi.fn(
         async ({
           where,
@@ -125,10 +137,28 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
           where?: Partial<Pick<BookFormatReport, 'status' | 'reason' | 'bookId'>>;
         }) => filterReports(where).length,
       ),
-      findOne: vi.fn(async ({ where }: { where: { id: number } }) =>
-        reports.find((r) => r.id === where.id) ?? null,
+      findOne: vi.fn(
+        async ({
+          where,
+        }: {
+          where: Partial<Pick<BookFormatReport, 'id' | 'bookId' | 'chunkId' | 'reason' | 'status'>>;
+        }) =>
+          reports.find(
+            (r) =>
+              (where.id === undefined || r.id === where.id) &&
+              (where.bookId === undefined || r.bookId === where.bookId) &&
+              (where.chunkId === undefined || r.chunkId === where.chunkId) &&
+              (where.reason === undefined || r.reason === where.reason) &&
+              (where.status === undefined || r.status === where.status),
+          ) ?? null,
       ),
-      save: vi.fn(async (row: BookFormatReport) => row),
+      save: vi.fn(async (row: BookFormatReport) => {
+        if (!row.id) {
+          row.id = reports.length + 100;
+          reports.push(row);
+        }
+        return row;
+      }),
     } as unknown as Repository<BookFormatReport>;
 
     const storage: BookStorage = {
@@ -137,6 +167,20 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
       remove: vi.fn(async () => undefined),
       resolveDownload: vi.fn(),
       getBuffer: vi.fn(async (key: string) => buffers.get(key) ?? null),
+      getJson: vi.fn(async (key: string) => {
+        if (key === 'reading/777/reading.json') {
+          return {
+            bookId: '777',
+            pdfPages: 6,
+            ocrPending: false,
+            extractorVersion: 7,
+            chunks: [
+              { id: 'c-1-1', type: 'para', page: 1, offset: 0, text: 'Texto \uFFFD corrupto.', mood: 'espera', cues: [] },
+            ],
+          };
+        }
+        return null;
+      }),
     };
 
     const moduleRef = await Test.createTestingModule({
@@ -254,5 +298,35 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
       .set('x-test-user', 'admin-1')
       .set('x-test-role', 'admin')
       .expect(404);
+  });
+
+  it('audits reading documents deterministically and batches issues without duplicating', async () => {
+    const first = await request(server())
+      .post('/admin/format-reports/audit')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .send({ bookId: 777 })
+      .expect(201);
+
+    expect(first.body).toEqual({
+      auditedBooks: 1,
+      issuesFound: 1,
+      reportsCreated: 1,
+      reportsUpdated: 0,
+    });
+
+    const second = await request(server())
+      .post('/admin/format-reports/audit')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .send({ bookId: 777 })
+      .expect(201);
+
+    expect(second.body).toEqual({
+      auditedBooks: 1,
+      issuesFound: 1,
+      reportsCreated: 0,
+      reportsUpdated: 1,
+    });
   });
 });
