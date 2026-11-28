@@ -18,6 +18,8 @@ const VALID_CHUNK_TYPES = new Set<ReadingChunkType>([
   'meta',
   'caption',
   'code',
+  'table',
+  'footnote',
 ]);
 
 const VALID_ALIGNS = new Set(['left', 'center', 'right']);

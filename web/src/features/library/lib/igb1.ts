@@ -4,6 +4,7 @@ import type {
 	ReadingChunkType,
 	ReadingInlineRun,
 	ReadingMood,
+	ReadingZone,
 } from '../../../entities/book/types';
 
 export const IGB1_MAGIC = 'IGB1';
@@ -32,6 +33,11 @@ export interface CompactReadingChunk {
 	r?: ReadingInlineRun[];
 	ord?: 1;
 	it?: string[];
+	h?: string[];
+	rw?: string[][];
+	fn?: string;
+	fr?: string;
+	z?: ReadingZone;
 	a?: 'center' | 'right';
 }
 
@@ -77,6 +83,11 @@ export function compactReadingDocument(
 			if (chunk.runs && chunk.runs.length > 0) c.r = chunk.runs;
 			if (chunk.ordered === true) c.ord = 1;
 			if (chunk.items && chunk.items.length > 0) c.it = chunk.items;
+			if (chunk.headers && chunk.headers.length > 0) c.h = chunk.headers;
+			if (chunk.rows && chunk.rows.length > 0) c.rw = chunk.rows;
+			if (chunk.footnoteId !== undefined) c.fn = chunk.footnoteId;
+			if (chunk.footnoteRef !== undefined) c.fr = chunk.footnoteRef;
+			if (chunk.zone !== undefined) c.z = chunk.zone;
 			if (chunk.align === 'center' || chunk.align === 'right') c.a = chunk.align;
 			return c;
 		}),
@@ -108,6 +119,11 @@ export function expandReadingDocument(
 		if (c.r !== undefined) out.runs = c.r;
 		if (c.ord === 1) out.ordered = true;
 		if (c.it !== undefined) out.items = c.it;
+		if (c.h !== undefined) out.headers = c.h;
+		if (c.rw !== undefined) out.rows = c.rw;
+		if (c.fn !== undefined) out.footnoteId = c.fn;
+		if (c.fr !== undefined) out.footnoteRef = c.fr;
+		if (c.z !== undefined) out.zone = c.z;
 		return out;
 	});
 

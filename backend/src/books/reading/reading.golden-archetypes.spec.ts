@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { compactReadingDocument, expandReadingDocument } from '../igb/igb1.compactor.js';
 import type { BookReadingDocument, ReadingChunk } from './reading.types.js';
 import { normalizeReadingDocument } from './reading.normalizer.js';
 import { extractReadingFromPdftohtmlXml } from './reading.xml-blocks.js';
@@ -199,6 +200,22 @@ describe('reading golden archetypes', () => {
     });
     const fnChunk = doc.chunks.find((c) => c.type === 'footnote');
     expect(fnChunk).toMatchObject({
+      type: 'footnote',
+      footnoteRef: '1',
+      footnoteId: 'fn-1-1',
+    });
+
+    const roundTripped = expandReadingDocument(compactReadingDocument(doc));
+    expect(roundTripped.chunks.find((c) => c.type === 'table')).toMatchObject({
+      type: 'table',
+      headers: ['Campo', 'Tipo', 'Rol'],
+      rows: [
+        ['bookId', 'int', 'FK'],
+        ['status', 'varchar', 'Estado'],
+      ],
+      text: 'Campo\tTipo\tRol\nbookId\tint\tFK\nstatus\tvarchar\tEstado',
+    });
+    expect(roundTripped.chunks.find((c) => c.type === 'footnote')).toMatchObject({
       type: 'footnote',
       footnoteRef: '1',
       footnoteId: 'fn-1-1',

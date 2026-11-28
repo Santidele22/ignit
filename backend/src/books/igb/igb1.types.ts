@@ -1,4 +1,9 @@
-import type { ReadingChunkType, ReadingInlineRun, ReadingMood } from '../reading/reading.types.js';
+import type {
+  ReadingChunkType,
+  ReadingInlineRun,
+  ReadingMood,
+  ReadingZone,
+} from '../reading/reading.types.js';
 
 export const IGB1_MAGIC = 'IGB1';
 export const IGB1_VERSION = 1;
@@ -26,6 +31,11 @@ export interface CompactReadingChunk {
   r?: ReadingInlineRun[];
   ord?: 1;
   it?: string[];
+  h?: string[];
+  rw?: string[][];
+  fn?: string;
+  fr?: string;
+  z?: ReadingZone;
   a?: 'center' | 'right';
 }
 

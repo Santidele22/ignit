@@ -105,11 +105,15 @@ export function parseVlmBlocksResponse(rawPayload: unknown): VlmPageBlock[] | nu
         block.level = item.level;
       }
       if (type === 'table' && Array.isArray(item.rows)) {
+        const stringifyCell = (cell: unknown): string =>
+          typeof cell === 'string' || typeof cell === 'number' || typeof cell === 'boolean'
+            ? String(cell).trim()
+            : '';
         block.rows = item.rows
           .filter((r): r is unknown[] => Array.isArray(r))
-          .map((r) => r.map((cell) => String(cell ?? '').trim()));
+          .map((r) => r.map(stringifyCell));
         if (Array.isArray(item.headers)) {
-          block.headers = item.headers.map((cell) => String(cell ?? '').trim());
+          block.headers = item.headers.map(stringifyCell);
         }
       }
       blocks.push(block);
@@ -126,20 +130,11 @@ async function renderPagePngBase64(pdfPath: string, pageNum: number): Promise<st
     const prefix = join(dir, 'page');
     await execFileAsync(
       '/usr/bin/pdftoppm',
-      ['-png', '-r', '150', '-f', String(pageNum), '-l', String(pageNum), pdfPath, prefix],
+      ['-png', '-singlefile', '-r', '150', '-f', String(pageNum), '-l', String(pageNum), pdfPath, prefix],
       { timeout: 15_000 },
     );
-    const padded = String(pageNum).padStart(String(pageNum).length, '0');
-    const candidates = [join(dir, `page-${pageNum}.png`), join(dir, `page-${padded}.png`)];
-    for (const file of candidates) {
-      try {
-        const buf = await readFile(file);
-        return buf.toString('base64');
-      } catch {
-        // try next candidate
-      }
-    }
-    return null;
+    const buf = await readFile(join(dir, 'page.png'));
+    return buf.toString('base64');
   } catch {
     return null;
   } finally {

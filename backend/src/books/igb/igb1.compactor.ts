@@ -15,6 +15,11 @@ function compactChunk(chunk: ReadingChunk): CompactReadingChunk {
   if (chunk.runs && chunk.runs.length > 0) out.r = chunk.runs;
   if (chunk.ordered === true) out.ord = 1;
   if (chunk.items && chunk.items.length > 0) out.it = chunk.items;
+  if (chunk.headers && chunk.headers.length > 0) out.h = chunk.headers;
+  if (chunk.rows && chunk.rows.length > 0) out.rw = chunk.rows;
+  if (chunk.footnoteId !== undefined) out.fn = chunk.footnoteId;
+  if (chunk.footnoteRef !== undefined) out.fr = chunk.footnoteRef;
+  if (chunk.zone !== undefined) out.z = chunk.zone;
   if (chunk.align === 'center' || chunk.align === 'right') out.a = chunk.align;
   return out;
 }
@@ -34,6 +39,11 @@ function expandChunk(compact: CompactReadingChunk): ReadingChunk {
   if (compact.r !== undefined) out.runs = compact.r;
   if (compact.ord === 1) out.ordered = true;
   if (compact.it !== undefined) out.items = compact.it;
+  if (compact.h !== undefined) out.headers = compact.h;
+  if (compact.rw !== undefined) out.rows = compact.rw;
+  if (compact.fn !== undefined) out.footnoteId = compact.fn;
+  if (compact.fr !== undefined) out.footnoteRef = compact.fr;
+  if (compact.z !== undefined) out.zone = compact.z;
   return out;
 }
 

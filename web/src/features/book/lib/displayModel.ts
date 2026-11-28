@@ -17,7 +17,7 @@ const LIST_BULLET_RE = /^(?:[-–—•·*]|\d{1,2}[.)])\s+/;
 
 /** Keeps line breaks for preformatted chunks instead of reflowing them. */
 export function prepareChunkText(chunk: ReadingChunk): string {
-	if (chunk.type === 'toc') return chunk.text.trim();
+	if (chunk.type === 'toc' || chunk.type === 'table') return chunk.text.trim();
 	if (chunk.type === 'list') return chunk.text.replace(/\r\n?/g, '\n').trim();
 	if (chunk.type === 'code') {
 		return chunk.text

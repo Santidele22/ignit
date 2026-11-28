@@ -140,6 +140,7 @@ export function normalizeReadingDocument(
       raw.type === 'code'
         ? raw.text.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '')
         : raw.type === 'toc' ||
+            raw.type === 'table' ||
             raw.type === 'list' ||
             raw.type === 'meta' ||
             raw.type === 'verse'
