@@ -72,4 +72,21 @@ describe('AiStyleReferenceController', () => {
   it('rejects an anonymous caller with 401', async () => {
     await request(server()).get('/admin/ai/style-reference').expect(401);
   });
+
+  it('returns redacted AI health status for admin and rejects non-admin/anonymous (T5)', async () => {
+    await request(server()).get('/admin/ai/health').expect(401);
+    await request(server()).get('/admin/ai/health').set('x-test-role', 'user').expect(403);
+
+    const res = await request(server())
+      .get('/admin/ai/health')
+      .set('x-test-role', 'admin')
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      configured: expect.any(Boolean),
+      fallbackConfigured: expect.any(Boolean),
+      reachable: expect.any(Boolean),
+    });
+    expect(JSON.stringify(res.body)).not.toContain('apiKey');
+  });
 });

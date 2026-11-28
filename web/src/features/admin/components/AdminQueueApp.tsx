@@ -6,9 +6,11 @@ import { FirewallPipeline } from './FirewallPipeline';
 import { StyleReferenceSection } from './StyleReferenceSection';
 import {
 	ADMIN_QUEUE_PAGE_SIZE,
+	fetchAdminAiHealth,
 	fetchAdminQueue,
 	submitAdminReview,
 	unpublishAdminBook,
+	type AdminAiHealth,
 } from '../lib/admin-api';
 import {
 	adminAiVerdict,
@@ -62,6 +64,28 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 	const [pipelineId, setPipelineId] = createSignal<number | null>(null);
 	const [clutterId, setClutterId] = createSignal<number | null>(null);
 	const [phaseChecks, setPhaseChecks] = createSignal<Record<number, { security: boolean; design: boolean }>>({});
+	const [aiHealth, setAiHealth] = createSignal<AdminAiHealth | null>(null);
+	const [checkingAi, setCheckingAi] = createSignal(false);
+
+	async function checkAiHealth() {
+		if (checkingAi()) return;
+		setCheckingAi(true);
+		try {
+			setAiHealth(await fetchAdminAiHealth());
+		} catch {
+			setAiHealth({
+				configured: false,
+				primaryHost: null,
+				model: null,
+				fallbackConfigured: false,
+				reachable: false,
+				latencyMs: null,
+				error: 'Error al consultar /admin/ai/health',
+			});
+		} finally {
+			setCheckingAi(false);
+		}
+	}
 
 	function getPhases(bookId: number) {
 		const book = rows().find((item) => item.id === bookId);
@@ -289,6 +313,25 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 						</button>
 					</div>
 					<Show when={view() === 'pending'}>
+						<div class="admin-ai-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;">
+							<button
+								type="button"
+								class="btn-secondary"
+								disabled={checkingAi()}
+								onClick={() => void checkAiHealth()}
+							>
+								{checkingAi() ? 'Probando IA…' : 'Estado IA'}
+							</button>
+							<Show when={aiHealth()}>
+								{(status) => (
+									<span class="admin-ai-status" role="status" style="font-size:12px;opacity:.85;">
+										{status().reachable
+											? `IA operativa · ${status().primaryHost} (${status().model}, ${status().latencyMs}ms)`
+											: `IA sin respuesta · ${status().error ?? 'no configurada'}${status().primaryHost ? ` (${status().primaryHost})` : ''}`}
+									</span>
+								)}
+							</Show>
+						</div>
 						<StyleReferenceSection />
 					</Show>
 				</div>

@@ -7,6 +7,7 @@ import {
 import { Roles } from '@thallesp/nestjs-better-auth';
 import { ApiAdminAuth } from '../../common/swagger/api-decorators.js';
 import { EDITORIAL_STYLE_REFERENCE } from '../ai/editorial-reference.js';
+import { probeLlmHealth } from '../ai/llm-client.js';
 
 /**
  * Serves the editorial style reference the analysis LLM applies (S6): the
@@ -27,5 +28,15 @@ export class AiStyleReferenceController {
   @ApiOkResponse({ description: 'EditorialStyleReference JSON' })
   show() {
     return EDITORIAL_STYLE_REFERENCE;
+  }
+
+  @Get('health')
+  @ApiOperation({
+    summary: 'Diagnostic probe for configured LLM provider (admin only)',
+    description: 'Returns connectivity, host, model, and latency without exposing API keys.',
+  })
+  @ApiOkResponse({ description: 'LlmHealthStatus JSON' })
+  health() {
+    return probeLlmHealth();
   }
 }

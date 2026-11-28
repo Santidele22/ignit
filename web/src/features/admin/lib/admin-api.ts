@@ -191,3 +191,18 @@ export function fetchBookChunks(
 export function patchBookChunks(id: number, patches: AdminChunkPatch[]): Promise<void> {
 	return patchJson(`/admin/books/${id}/chunks`, { patches });
 }
+
+export type AdminAiHealth = {
+	configured: boolean;
+	primaryHost: string | null;
+	model: string | null;
+	fallbackConfigured: boolean;
+	reachable: boolean;
+	latencyMs: number | null;
+	error?: string;
+};
+
+/** `GET /admin/ai/health` — diagnostic probe for the configured LLM provider. */
+export function fetchAdminAiHealth(): Promise<AdminAiHealth> {
+	return getJson<AdminAiHealth>('/admin/ai/health');
+}
