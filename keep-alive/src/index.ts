@@ -1,4 +1,4 @@
-import { pingBackend, resolvePingPath } from './ping';
+import { ping } from './ping';
 
 export interface Env {
 	BACKEND_URL?: string;
@@ -11,8 +11,7 @@ async function runScheduledPing(cron: string | undefined, env: Env): Promise<voi
 		return;
 	}
 
-	const path = resolvePingPath(cron);
-	const result = await pingBackend(backendUrl, { path });
+	const result = await ping(backendUrl);
 	const logLine = JSON.stringify({
 		event: 'ignit-keep-alive',
 		cron: cron ?? 'manual',
@@ -34,7 +33,11 @@ export default {
 		});
 	},
 
-	async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+	async scheduled(
+		controller: ScheduledController,
+		env: Env,
+		ctx: ExecutionContext,
+	): Promise<void> {
 		ctx.waitUntil(runScheduledPing(controller.cron, env));
 	},
 };

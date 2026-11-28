@@ -1,59 +1,71 @@
-/**
- * Window A (08:00-02:00 ART = 11-23,0-4 UTC): pings `/session-mode` every 10 min
- * so Render Free stays awake 18h/day (~549/750h/mo) with 0 Neon CU-h consumed.
- */
-export const RENDER_KEEP_ALIVE_CRON = '*/10 11-23,0-4 * * *';
+export const HEALTH_PATH = '/health';
 
 /**
- * Window B (12:00-00:00 ART = 15-23,0-2 UTC): pings `/health-db` every 4 min
- * so Neon Free stays warm during the 12 peak hours (~91/100 CU-h/mo).
+ * 12h ART waking window (10:00-21:59 ART = 13:00-00:59 UTC) every 4 minutes.
+ * Keeps both Render Free (<15 min sleep) and Neon Free (<5 min autosuspend,
+ * ~93 CU-h/month at 0.25 CU) warm within the 100 CU-h/month free quota.
  */
-export const NEON_PEAK_KEEP_ALIVE_CRON = '*/4 15-23,0-2 * * *';
+export const KEEP_ALIVE_CRONS = ['*/4 13-23 * * *', '*/4 0 * * *'] as const;
 
-export type PingPath = '/health-db' | '/session-mode';
+export const DEFAULT_RETRIES = 2;
+export const DEFAULT_RETRY_DELAY_MS = 1_000;
+export const DEFAULT_TIMEOUT_MS = 60_000;
 
 export interface PingOptions {
-	path?: PingPath;
-	maxAttempts?: number;
+	retries?: number;
 	retryDelayMs?: number;
 	timeoutMs?: number;
-	fetchImpl?: typeof fetch;
 	sleepImpl?: (ms: number) => Promise<void>;
 }
 
 export interface PingResult {
 	ok: boolean;
-	status: number | null;
+	status: number;
 	url: string;
 	attempts: number;
 	durationMs: number;
 	error?: string;
 }
 
-const DEFAULT_MAX_ATTEMPTS = 3;
-const DEFAULT_RETRY_DELAY_MS = 2_000;
-const DEFAULT_TIMEOUT_MS = 25_000;
-
 function defaultSleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function resolvePingPath(cron?: string): PingPath {
-	return cron === NEON_PEAK_KEEP_ALIVE_CRON ? '/health-db' : '/session-mode';
+/** Builds the canonical backend health check URL from a base URL. */
+export function healthUrl(baseUrl: string): string {
+	const base = baseUrl.trim().replace(/\/+$/, '');
+	return `${base}${HEALTH_PATH}`;
 }
 
-export async function pingBackend(backendUrl: string, options: PingOptions = {}): Promise<PingResult> {
-	const base = backendUrl.trim().replace(/\/+$/, '');
-	const path = options.path ?? '/session-mode';
-	const url = `${base}${path}`;
-	const maxAttempts = Math.max(1, options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS);
+/**
+ * Pings the backend `/health` endpoint with bounded retries on network errors
+ * (`status === 0`) or `5xx` responses, never retrying `4xx` and never throwing.
+ */
+export async function ping(
+	baseUrl: string,
+	fetchImpl: typeof fetch = fetch,
+	options: PingOptions = {},
+): Promise<PingResult> {
+	const trimmedBase = baseUrl.trim();
+	if (!trimmedBase) {
+		return {
+			ok: false,
+			status: 0,
+			url: '',
+			attempts: 0,
+			durationMs: 0,
+			error: 'BACKEND_URL is not configured',
+		};
+	}
+
+	const url = healthUrl(trimmedBase);
+	const maxAttempts = 1 + Math.max(0, options.retries ?? DEFAULT_RETRIES);
 	const retryDelayMs = Math.max(0, options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS);
 	const timeoutMs = Math.max(1_000, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-	const fetchImpl = options.fetchImpl ?? fetch;
 	const sleepImpl = options.sleepImpl ?? defaultSleep;
 
 	const startedAt = Date.now();
-	let lastStatus: number | null = null;
+	let lastStatus = 0;
 	let lastError: string | undefined;
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -68,7 +80,7 @@ export async function pingBackend(backendUrl: string, options: PingOptions = {})
 			});
 			lastStatus = response.status;
 			// Drain or cancel body so Cloudflare Workers never leaks connections.
-			await response.body?.cancel().catch(() => {});
+			await response.body?.cancel?.().catch(() => {});
 
 			if (response.ok) {
 				return {
@@ -92,7 +104,7 @@ export async function pingBackend(backendUrl: string, options: PingOptions = {})
 				};
 			}
 		} catch (error) {
-			lastStatus = null;
+			lastStatus = 0;
 			lastError = error instanceof Error ? error.message : String(error);
 		}
 
