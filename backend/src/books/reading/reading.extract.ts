@@ -10,6 +10,7 @@ import { inferHeadingLevelFromText } from './reading.block-rules.js';
 import { extractReadingFromPdftohtmlXml } from './reading.xml-blocks.js';
 import { countCorruptShortHeadings, hasPartialFontCorruption } from './reading.legibility.js';
 import { normalizeReadingDocument } from './reading.normalizer.js';
+import { applyPdfOutlinesToDocument, extractPdfOutlines } from './reading.pdf-outlines.js';
 import {
   applySurgicalPageOcr,
   detectPagesNeedingSurgicalOcr,
@@ -20,6 +21,7 @@ export async function extractReadingFromPdf(
   bookId: number,
   pdfPath: string,
 ): Promise<BookReadingDocument> {
+  const outlinesPromise = extractPdfOutlines(pdfPath);
   let xmlFallbackDoc: BookReadingDocument | null = null;
   const xml = await runPdftohtmlXml(pdfPath);
   if (xml) {
@@ -27,14 +29,14 @@ export async function extractReadingFromPdf(
     if (!xmlDoc.ocrPending && xmlDoc.chunks.length > 0) {
       const corruptPages = detectPagesNeedingSurgicalOcr(xmlDoc);
       if (corruptPages.length === 0) {
-        return normalizeReadingDocument(xmlDoc);
+        return applyPdfOutlinesToDocument(normalizeReadingDocument(xmlDoc), await outlinesPromise);
       }
       const ocrMap = await ocrPdfPages(pdfPath, corruptPages);
       const rescuedDoc =
         ocrMap.size > 0 ? applySurgicalPageOcr(xmlDoc, ocrMap) : xmlDoc;
       const normalized = normalizeReadingDocument(rescuedDoc);
       if (!hasPartialFontCorruption(normalized)) {
-        return normalized;
+        return applyPdfOutlinesToDocument(normalized, await outlinesPromise);
       }
       xmlFallbackDoc = normalized;
     }
@@ -74,8 +76,16 @@ export async function extractReadingFromPdf(
       blocks.forEach((b, idx) => {
         const type = classifyChunkType(b.text, idx);
         const prevChunk = chunks[chunks.length - 1];
-        if (type === 'code' && prevChunk && prevChunk.type === 'code' && prevChunk.page === pageNum) {
-          prevChunk.text = `${prevChunk.text}\n\n${b.text}`;
+        if (
+          type === 'code' &&
+          prevChunk &&
+          prevChunk.type === 'code' &&
+          (prevChunk.page === pageNum || prevChunk.page + 1 === pageNum)
+        ) {
+          prevChunk.text =
+            prevChunk.page + 1 === pageNum
+              ? `${prevChunk.text}\n${b.text}`
+              : `${prevChunk.text}\n\n${b.text}`;
           return;
         }
         const { mood, cues } = classifyMoodAndCues(b.text, chunks.length);
@@ -112,13 +122,14 @@ export async function extractReadingFromPdf(
     extractorVersion: READING_EXTRACTOR_VERSION,
     chunks,
   });
+  const outlines = await outlinesPromise;
   if (
     xmlFallbackDoc &&
     (textDoc.chunks.length === 0 ||
       countCorruptShortHeadings(textDoc) >= countCorruptShortHeadings(xmlFallbackDoc))
   ) {
-    return xmlFallbackDoc;
+    return applyPdfOutlinesToDocument(xmlFallbackDoc, outlines);
   }
-  return textDoc;
+  return applyPdfOutlinesToDocument(textDoc, outlines);
 }
 

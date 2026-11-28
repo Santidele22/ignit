@@ -90,6 +90,33 @@ function isFrontmatterMetaHeading(text: string, page: number): boolean {
   return false;
 }
 
+function mergeDropcapSeams(chunks: ReadingChunk[]): ReadingChunk[] {
+  const merged: ReadingChunk[] = [];
+  for (let i = 0; i < chunks.length; i += 1) {
+    const cur = chunks[i];
+    const next = chunks[i + 1];
+    const curText = cur.text.trim();
+    if (
+      next &&
+      (cur.type === 'para' || cur.type === 'heading') &&
+      /^[A-ZÁÉÍÓÚÜÑ]$/.test(curText) &&
+      next.type === 'para' &&
+      next.page === cur.page &&
+      /^[a-záéíóúüñ]/.test(next.text.trimStart())
+    ) {
+      merged.push({
+        ...next,
+        text: `${curText}${next.text.trimStart()}`,
+        runs: undefined,
+      });
+      i += 1;
+      continue;
+    }
+    merged.push(cur);
+  }
+  return merged;
+}
+
 /**
  * Pure, idempotent, zone-aware normalizer for `BookReadingDocument`:
  * enforces `frontmatter` -> `toc` -> `body` -> `backmatter` invariants so
@@ -100,22 +127,24 @@ export function normalizeReadingDocument(
   _bookMeta?: { title?: string; author?: string } | null,
 ): BookReadingDocument {
   const totalPages = Math.max(1, doc.pdfPages);
+  const preMergedChunks = mergeDropcapSeams(doc.chunks);
   const outChunks: ReadingChunk[] = [];
-  let zone: ReadingZone = doc.chunks[0] && doc.chunks[0].page > 10 ? 'body' : 'frontmatter';
+  let zone: ReadingZone = preMergedChunks[0] && preMergedChunks[0].page > 10 ? 'body' : 'frontmatter';
   let tocHeadingPage: number | null = null;
-  const hasHighRomanSequence = doc.chunks.some(
+  const hasHighRomanSequence = preMergedChunks.some(
     (c) => c.type === 'heading' && /^(?:XL|XC)[IVX]*\.?$/.test(c.text.trim()),
   );
 
-  for (const raw of doc.chunks) {
+  for (const raw of preMergedChunks) {
     let text =
-      raw.type === 'toc' ||
-      raw.type === 'code' ||
-      raw.type === 'list' ||
-      raw.type === 'meta' ||
-      raw.type === 'verse'
-        ? raw.text.replace(/\r\n?/g, '\n').trim()
-        : stripInlineArtifacts(raw.text);
+      raw.type === 'code'
+        ? raw.text.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '')
+        : raw.type === 'toc' ||
+            raw.type === 'list' ||
+            raw.type === 'meta' ||
+            raw.type === 'verse'
+          ? raw.text.replace(/\r\n?/g, '\n').trim()
+          : stripInlineArtifacts(raw.text);
 
     if (raw.type === 'heading' || raw.type === 'para') {
       text = stripFrontmatterIconPrefix(text, raw.page);
@@ -280,6 +309,31 @@ export function normalizeReadingDocument(
       prevOut.page === raw.page
     ) {
       prevOut.text = `${prevOut.text}\n${text}`;
+      delete prevOut.runs;
+      continue;
+    }
+
+    if (
+      prevOut &&
+      prevOut.type === 'code' &&
+      type === 'code' &&
+      (prevOut.page === raw.page || prevOut.page + 1 === raw.page)
+    ) {
+      prevOut.text =
+        prevOut.page + 1 === raw.page ? `${prevOut.text}\n${text}` : `${prevOut.text}\n\n${text}`;
+      delete prevOut.runs;
+      continue;
+    }
+
+    if (
+      prevOut &&
+      (prevOut.type === 'para' || prevOut.type === 'quote' || prevOut.type === 'dialogue') &&
+      type === 'para' &&
+      prevOut.page + 1 === raw.page &&
+      /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{2,}-$/.test(prevOut.text) &&
+      /^[a-záéíóúüñ]{2,}/.test(text)
+    ) {
+      prevOut.text = `${prevOut.text.slice(0, -1)}${text}`;
       delete prevOut.runs;
       continue;
     }

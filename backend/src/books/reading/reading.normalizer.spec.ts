@@ -183,4 +183,72 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
       'Aquí me pongo a cantar\nal compás de la vigüela',
     );
   });
+
+  it('merges cross-page code blocks, cross-page hyphenated words, and 1-char dropcaps idempotently (T1)', () => {
+    const doc: BookReadingDocument = {
+      bookId: '101',
+      pdfPages: 30,
+      ocrPending: false,
+      chunks: [
+        chunk({
+          id: 'p0010.0001',
+          type: 'code',
+          page: 10,
+          text: 'function greet(name: string) {',
+        }),
+        chunk({
+          id: 'p0011.0001',
+          type: 'code',
+          page: 11,
+          text: '  return `Hello, ${name}`;',
+        }),
+        chunk({
+          id: 'p0011.0002',
+          type: 'para',
+          page: 11,
+          text: 'Esta es una frase sobre la cons-',
+        }),
+        chunk({
+          id: 'p0012.0001',
+          type: 'para',
+          page: 12,
+          text: 'trucción de lectores digitales.',
+        }),
+        chunk({
+          id: 'p0013.0001',
+          type: 'heading',
+          page: 13,
+          text: 'E',
+          level: 2,
+        }),
+        chunk({
+          id: 'p0013.0002',
+          type: 'para',
+          page: 13,
+          text: 'n un lugar de la Mancha, de cuyo nombre no quiero acordarme.',
+        }),
+      ],
+    };
+
+    const once = normalizeReadingDocument(doc);
+    const twice = normalizeReadingDocument(once);
+    expect(twice).toEqual(once);
+
+    expect(once.chunks).toHaveLength(3);
+    expect(once.chunks[0]).toMatchObject({
+      type: 'code',
+      page: 10,
+      text: 'function greet(name: string) {\n  return `Hello, ${name}`;',
+    });
+    expect(once.chunks[1]).toMatchObject({
+      type: 'para',
+      page: 11,
+      text: 'Esta es una frase sobre la construcción de lectores digitales.',
+    });
+    expect(once.chunks[2]).toMatchObject({
+      type: 'para',
+      page: 13,
+      text: 'En un lugar de la Mancha, de cuyo nombre no quiero acordarme.',
+    });
+  });
 });
