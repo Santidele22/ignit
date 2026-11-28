@@ -64,12 +64,14 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 	const [phaseChecks, setPhaseChecks] = createSignal<Record<number, { security: boolean; design: boolean }>>({});
 
 	function getPhases(bookId: number) {
-		return phaseChecks()[bookId] ?? { security: false, design: false };
+		const book = rows().find((item) => item.id === bookId);
+		const defaultDesign = book ? book.aiSafety !== 'suspect' : false;
+		return phaseChecks()[bookId] ?? { security: false, design: defaultDesign };
 	}
 
 	function togglePhase(bookId: number, phase: 'security' | 'design', checked: boolean) {
 		setPhaseChecks((prev) => {
-			const current = prev[bookId] ?? { security: false, design: false };
+			const current = getPhases(bookId);
 			return { ...prev, [bookId]: { ...current, [phase]: checked } };
 		});
 	}

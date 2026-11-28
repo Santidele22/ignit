@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { BookReadingDocument } from '../reading/book-reading.extractor.js';
 import {
   AI_REQUEST_TIMEOUT_MS,
@@ -25,12 +26,20 @@ export type AiAnalysisOptions = {
  * `aiStatus: 'skipped'`, so an unavailable model never blocks an upload or a
  * review.
  */
+const aiLogger = new Logger('AiAnalysis');
+
 export async function analyzeBookText(
   text: string,
   options: AiAnalysisOptions = {},
 ): Promise<AiAnalysis | null> {
   const endpoint = llmEndpoint(options.env ?? process.env);
-  if (!endpoint || text.trim().length === 0) {
+  if (!endpoint) {
+    if (!options.env) {
+      aiLogger.warn('LLM_BASE_URL or LLM_API_KEY missing; skipping AI book analysis.');
+    }
+    return null;
+  }
+  if (text.trim().length === 0) {
     return null;
   }
 
@@ -55,11 +64,13 @@ export async function analyzeBookText(
     });
 
     if (!response.ok) {
+      aiLogger.warn(`AI analysis HTTP ${response.status} from ${endpoint.baseUrl} (model=${endpoint.model})`);
       return null;
     }
 
     return parseAiVerdict(await response.json());
-  } catch {
+  } catch (err) {
+    aiLogger.warn(`AI analysis failed (${endpoint.baseUrl}, model=${endpoint.model}): ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }

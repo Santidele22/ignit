@@ -5,7 +5,7 @@ export const DEFAULT_LLM_MODEL = 'deepseek-chat';
 export const AI_TEXT_LIMIT = 24_000;
 
 /** Hard cap on one analysis call, so an upload never waits longer than this. */
-export const AI_REQUEST_TIMEOUT_MS = 10_000;
+export const AI_REQUEST_TIMEOUT_MS = 25_000;
 
 /** Resolved endpoint of the OpenAI-compatible API the stage talks to. */
 export type LlmEndpoint = {

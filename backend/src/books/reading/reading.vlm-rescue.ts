@@ -43,8 +43,13 @@ export function resolveVlmRescueConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): VlmRescueConfig | null {
   if (env.VLM_RESCUE_ENABLED !== 'true') return null;
-  const apiKey = env.VLM_RESCUE_API_KEY?.trim() || env.AI_API_KEY?.trim();
-  const baseUrl = (env.VLM_RESCUE_BASE_URL?.trim() || env.AI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const apiKey = env.VLM_RESCUE_API_KEY?.trim() || env.LLM_API_KEY?.trim() || env.AI_API_KEY?.trim();
+  const baseUrl = (
+    env.VLM_RESCUE_BASE_URL?.trim() ||
+    env.LLM_BASE_URL?.trim() ||
+    env.AI_BASE_URL?.trim() ||
+    'https://api.openai.com/v1'
+  ).replace(/\/+$/, '');
   const model = env.VLM_RESCUE_MODEL?.trim() || 'gpt-4o-mini';
   if (!apiKey) return null;
   return { enabled: true, baseUrl, apiKey, model };

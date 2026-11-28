@@ -130,7 +130,7 @@ describe('analyzeBookText', () => {
     };
     expect(body.model).toBe('qwen-plus');
     expect(body.messages[1]?.content).toHaveLength(AI_TEXT_LIMIT);
-    expect(AI_REQUEST_TIMEOUT_MS).toBe(10_000);
+    expect(AI_REQUEST_TIMEOUT_MS).toBe(25_000);
   });
 
   it('fails open to null when the request rejects', async () => {

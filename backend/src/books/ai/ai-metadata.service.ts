@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { isOpenLicense, OPEN_LICENSE_OPTIONS } from '../lib/open-licenses.js';
 import { chatCompletionsUrl, llmEndpoint } from './ai-analysis.config.js';
 import type { AiAnalysisOptions } from './ai-analysis.service.js';
@@ -14,7 +15,8 @@ export type SuggestedBookMetadata = {
   licenseReason: string | null;
 };
 
-const SUGGEST_TIMEOUT_MS = 6_000;
+const metadataLogger = new Logger('AiMetadata');
+const SUGGEST_TIMEOUT_MS = 15_000;
 const COVER_QUERY_EXPAND_TIMEOUT_MS = 4_000;
 
 const ALLOWED_LICENSES_LIST = OPEN_LICENSE_OPTIONS.join(', ');
@@ -101,9 +103,13 @@ export async function suggestMetadataFromInput(
       signal: AbortSignal.timeout(options.timeoutMs ?? SUGGEST_TIMEOUT_MS),
     });
 
-    if (!response.ok) return empty;
+    if (!response.ok) {
+      metadataLogger.warn(`suggestMetadata HTTP ${response.status} from ${endpoint.baseUrl} (model=${endpoint.model})`);
+      return empty;
+    }
     return parseSuggestedMetadata(await response.json());
-  } catch {
+  } catch (err) {
+    metadataLogger.warn(`suggestMetadata failed (${endpoint.baseUrl}, model=${endpoint.model}): ${err instanceof Error ? err.message : String(err)}`);
     return empty;
   }
 }
