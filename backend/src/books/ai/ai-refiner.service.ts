@@ -1,15 +1,11 @@
 import type { AiClutterItem, BookReadingDocument } from '../reading/reading.types.js';
-import {
-  chatCompletionsUrl,
-  llmEndpoint,
-  type LlmEndpoint,
-} from './ai-analysis.config.js';
+import { llmEndpoint, llmFallbackEndpoint } from './ai-analysis.config.js';
 import type { AiAnalysisOptions } from './ai-analysis.service.js';
 import { applyRefinementPatches, parseRefinerPatches } from './ai-refiner.parser.js';
 import { refinerMessages, selectRefinerCandidateBatches } from './ai-refiner.prompt.js';
 import type { RefinerPatch, RefinementResult } from './ai-refiner.types.js';
-
 import { generateBookBlueprint, type BookBlueprint } from './ai-blueprint.js';
+import { requestChatCompletionJson } from './llm-client.js';
 
 /** Refiner calls output structured patch lists and need more headroom than 10s. */
 const REFINER_TIMEOUT_MS = 25_000;
@@ -22,15 +18,23 @@ export type RefineReadingOptions = AiAnalysisOptions & {
 
 async function runSingleRefinerPass(
   document: BookReadingDocument,
-  endpoint: LlmEndpoint,
-  fetchImpl: typeof fetch,
+  defaultModel: string,
+  options: AiAnalysisOptions,
   timeoutMs: number,
   pass: 1 | 2,
   blueprint: BookBlueprint | null,
-): Promise<RefinementResult & { batchesTotal: number; batchesSucceeded: number; batchesFailed: number }> {
+): Promise<
+  RefinementResult & {
+    modelUsed: string;
+    batchesTotal: number;
+    batchesSucceeded: number;
+    batchesFailed: number;
+  }
+> {
   const skipped = {
     document,
     summary: { applied: false, reclassified: 0, merged: 0, dropped: 0 },
+    modelUsed: defaultModel,
     batchesTotal: 0,
     batchesSucceeded: 0,
     batchesFailed: 0,
@@ -43,53 +47,49 @@ async function runSingleRefinerPass(
 
   let batchesSucceeded = 0;
   let batchesFailed = 0;
+  let modelUsed = defaultModel;
 
   const batchResults = await Promise.all(
     batches.map(async (batch): Promise<RefinerPatch[]> => {
-      try {
-        const messages = refinerMessages(batch, pass);
-        if (blueprint && messages[0]) {
-          messages[0] = {
-            ...messages[0],
-            content: `${messages[0].content}\nBlueprint global: genre=${blueprint.genre}, bodyStart=${blueprint.bodyStartChunkId ?? 'unknown'}, headings=${blueprint.headingConvention ?? 'auto'}.`,
-          };
-        }
-        const response = await fetchImpl(chatCompletionsUrl(endpoint.baseUrl), {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            authorization: `Bearer ${endpoint.apiKey}`,
-          },
-          body: JSON.stringify({
-            model: endpoint.model,
-            messages,
-            response_format: { type: 'json_object' },
-            temperature: 0.1,
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+      const messages = refinerMessages(batch, pass);
+      if (blueprint && messages[0]) {
+        messages[0] = {
+          ...messages[0],
+          content: `${messages[0].content}\nBlueprint global: genre=${blueprint.genre}, bodyStart=${blueprint.bodyStartChunkId ?? 'unknown'}, headings=${blueprint.headingConvention ?? 'auto'}.`,
+        };
+      }
 
-        if (!response.ok) {
-          batchesFailed += 1;
-          return [];
-        }
+      const result = await requestChatCompletionJson({
+        stage: `refine-pass-${pass}`,
+        messages,
+        responseFormat: { type: 'json_object' },
+        temperature: 0.1,
+        timeoutMs,
+        env: options.env,
+        fetchImpl: options.fetchImpl,
+        retryDelayMs: options.retryDelayMs,
+        sleepImpl: options.sleepImpl,
+      });
 
-        batchesSucceeded += 1;
-        return parseRefinerPatches(await response.json());
-      } catch {
+      if (!result) {
         batchesFailed += 1;
         return [];
       }
+
+      batchesSucceeded += 1;
+      modelUsed = result.model;
+      return parseRefinerPatches(result.payload);
     }),
   );
 
   const allPatches = batchResults.flat();
   if (allPatches.length === 0) {
-    return { ...skipped, batchesTotal: batches.length, batchesSucceeded, batchesFailed };
+    return { ...skipped, modelUsed, batchesTotal: batches.length, batchesSucceeded, batchesFailed };
   }
 
   return {
-    ...applyRefinementPatches(document, allPatches, endpoint.model),
+    ...applyRefinementPatches(document, allPatches, modelUsed),
+    modelUsed,
     batchesTotal: batches.length,
     batchesSucceeded,
     batchesFailed,
@@ -112,7 +112,8 @@ export async function refineReadingDocument(
     summary: { applied: false, reclassified: 0, merged: 0, dropped: 0 },
   };
 
-  const endpoint = llmEndpoint(options.env ?? process.env);
+  const env = options.env ?? process.env;
+  const endpoint = llmEndpoint(env) ?? llmFallbackEndpoint(env);
   if (!endpoint || document.chunks.length === 0) {
     return skipped;
   }
@@ -130,6 +131,8 @@ export async function refineReadingDocument(
           env: options.env,
           fetchImpl,
           timeoutMs,
+          retryDelayMs: options.retryDelayMs,
+          sleepImpl: options.sleepImpl,
           bookMeta: options.bookMeta,
         })
       : null;
@@ -139,6 +142,7 @@ export async function refineReadingDocument(
   let merged = 0;
   let dropped = 0;
   let applied = false;
+  let modelUsed = endpoint.model;
   const clutter: AiClutterItem[] = [];
   const corruptFlags: { id: string; page: number; reason: string }[] = [];
   let passesExecuted = 0;
@@ -146,9 +150,23 @@ export async function refineReadingDocument(
   for (let pass = 0; pass < totalPasses; pass += 1) {
     if (currentDoc.chunks.length === 0) break;
     const passNumber: 1 | 2 = pass === 0 ? 1 : 2;
-    const result = await runSingleRefinerPass(currentDoc, endpoint, fetchImpl, timeoutMs, passNumber, blueprint);
+    const result = await runSingleRefinerPass(
+      currentDoc,
+      endpoint.model,
+      {
+        env: options.env,
+        fetchImpl,
+        timeoutMs,
+        retryDelayMs: options.retryDelayMs,
+        sleepImpl: options.sleepImpl,
+      },
+      timeoutMs,
+      passNumber,
+      blueprint,
+    );
     passesExecuted += 1;
     currentDoc = result.document;
+    modelUsed = result.modelUsed;
     if (result.summary.applied) {
       applied = true;
       reclassified += result.summary.reclassified;
@@ -174,7 +192,7 @@ export async function refineReadingDocument(
     document: currentDoc,
     summary: {
       applied,
-      model: endpoint.model,
+      model: modelUsed,
       passes: passesExecuted,
       reclassified,
       merged,

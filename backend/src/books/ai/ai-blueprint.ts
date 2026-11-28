@@ -1,11 +1,7 @@
 import type { BookReadingDocument } from '../reading/reading.types.js';
-import {
-  chatCompletionsUrl,
-  llmEndpoint,
-  type LlmEndpoint,
-} from './ai-analysis.config.js';
 import type { AiAnalysisOptions } from './ai-analysis.service.js';
 import type { ChatMessage } from './ai-analysis.prompt.js';
+import { requestChatCompletionJson } from './llm-client.js';
 
 export type BookBlueprintGenre = 'fiction' | 'essay' | 'technical' | 'poetry';
 
@@ -91,30 +87,19 @@ export async function generateBookBlueprint(
   document: BookReadingDocument,
   options: AiAnalysisOptions & { bookMeta?: { title?: string; author?: string } | null } = {},
 ): Promise<BookBlueprint | null> {
-  const endpoint: LlmEndpoint | null = llmEndpoint(options.env ?? process.env);
-  if (!endpoint || document.chunks.length === 0) return null;
+  if (document.chunks.length === 0) return null;
 
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetchImpl !== 'function') return null;
+  const result = await requestChatCompletionJson({
+    stage: 'blueprint',
+    messages: buildBlueprintMessages(document, options.bookMeta),
+    responseFormat: { type: 'json_object' },
+    temperature: 0.1,
+    timeoutMs: options.timeoutMs ?? BLUEPRINT_TIMEOUT_MS,
+    env: options.env,
+    fetchImpl: options.fetchImpl,
+    retryDelayMs: options.retryDelayMs,
+    sleepImpl: options.sleepImpl,
+  });
 
-  try {
-    const response = await fetchImpl(chatCompletionsUrl(endpoint.baseUrl), {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${endpoint.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: endpoint.model,
-        messages: buildBlueprintMessages(document, options.bookMeta),
-        response_format: { type: 'json_object' },
-        temperature: 0.1,
-      }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? BLUEPRINT_TIMEOUT_MS),
-    });
-    if (!response.ok) return null;
-    return parseBookBlueprint(await response.json());
-  } catch {
-    return null;
-  }
+  return result ? parseBookBlueprint(result.payload) : null;
 }

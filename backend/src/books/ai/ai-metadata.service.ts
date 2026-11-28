@@ -1,7 +1,6 @@
-import { Logger } from '@nestjs/common';
 import { isOpenLicense, OPEN_LICENSE_OPTIONS } from '../lib/open-licenses.js';
-import { chatCompletionsUrl, llmEndpoint } from './ai-analysis.config.js';
 import type { AiAnalysisOptions } from './ai-analysis.service.js';
+import { requestChatCompletionJson } from './llm-client.js';
 
 export type LicenseComplianceStatus = 'open' | 'copyrighted' | 'unknown';
 
@@ -15,7 +14,6 @@ export type SuggestedBookMetadata = {
   licenseReason: string | null;
 };
 
-const metadataLogger = new Logger('AiMetadata');
 const SUGGEST_TIMEOUT_MS = 15_000;
 const COVER_QUERY_EXPAND_TIMEOUT_MS = 4_000;
 
@@ -69,13 +67,7 @@ export async function suggestMetadataFromInput(
   const filename = (input.filename ?? '').trim().slice(0, 240);
   const title = (input.title ?? '').trim().slice(0, 180);
   const author = (input.author ?? '').trim().slice(0, 140);
-  const endpoint = llmEndpoint(options.env ?? process.env);
-  if (!endpoint || (!filename && !title && !author)) {
-    return empty;
-  }
-
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetchImpl !== 'function') {
+  if (!filename && !title && !author) {
     return empty;
   }
 
@@ -85,33 +77,21 @@ export async function suggestMetadataFromInput(
     author ? `Autor: ${author}` : '',
   ].filter(Boolean);
 
-  try {
-    const response = await fetchImpl(chatCompletionsUrl(endpoint.baseUrl), {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${endpoint.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: endpoint.model,
-        messages: [
-          { role: 'system', content: METADATA_SYSTEM_PROMPT },
-          { role: 'user', content: parts.join('\n') },
-        ],
-        temperature: 0.1,
-      }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? SUGGEST_TIMEOUT_MS),
-    });
+  const result = await requestChatCompletionJson({
+    stage: 'suggest-metadata',
+    messages: [
+      { role: 'system', content: METADATA_SYSTEM_PROMPT },
+      { role: 'user', content: parts.join('\n') },
+    ],
+    temperature: 0.1,
+    timeoutMs: options.timeoutMs ?? SUGGEST_TIMEOUT_MS,
+    env: options.env,
+    fetchImpl: options.fetchImpl,
+    retryDelayMs: options.retryDelayMs,
+    sleepImpl: options.sleepImpl,
+  });
 
-    if (!response.ok) {
-      metadataLogger.warn(`suggestMetadata HTTP ${response.status} from ${endpoint.baseUrl} (model=${endpoint.model})`);
-      return empty;
-    }
-    return parseSuggestedMetadata(await response.json());
-  } catch (err) {
-    metadataLogger.warn(`suggestMetadata failed (${endpoint.baseUrl}, model=${endpoint.model}): ${err instanceof Error ? err.message : String(err)}`);
-    return empty;
-  }
+  return result ? parseSuggestedMetadata(result.payload) : empty;
 }
 
 /**
@@ -158,14 +138,8 @@ export async function verifyLicenseFromBookContent(
   licenseReason: string | null;
 }> {
   const fallback = { license: null, licenseStatus: 'unknown' as const, licenseReason: null };
-  const endpoint = llmEndpoint(options.env ?? process.env);
   const sample = input.textSample.trim().slice(0, 4_000);
-  if (!endpoint || sample.length === 0) {
-    return fallback;
-  }
-
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetchImpl !== 'function') {
+  if (sample.length === 0) {
     return fallback;
   }
 
@@ -177,30 +151,23 @@ export async function verifyLicenseFromBookContent(
     .filter(Boolean)
     .join('\n');
 
-  try {
-    const response = await fetchImpl(chatCompletionsUrl(endpoint.baseUrl), {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${endpoint.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: endpoint.model,
-        messages: [
-          { role: 'system', content: LICENSE_VERIFY_PROMPT },
-          { role: 'user', content: `${header}\n\nFragmento inicial del libro:\n${sample}` },
-        ],
-        temperature: 0.1,
-      }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? SUGGEST_TIMEOUT_MS),
-    });
+  const result = await requestChatCompletionJson({
+    stage: 'verify-license',
+    messages: [
+      { role: 'system', content: LICENSE_VERIFY_PROMPT },
+      { role: 'user', content: `${header}\n\nFragmento inicial del libro:\n${sample}` },
+    ],
+    temperature: 0.1,
+    timeoutMs: options.timeoutMs ?? SUGGEST_TIMEOUT_MS,
+    env: options.env,
+    fetchImpl: options.fetchImpl,
+    retryDelayMs: options.retryDelayMs,
+    sleepImpl: options.sleepImpl,
+  });
 
-    if (!response.ok) return fallback;
-    const parsed = extractJsonObject(await response.json());
-    return parsed ? parseLicenseVerdict(parsed) : fallback;
-  } catch {
-    return fallback;
-  }
+  if (!result) return fallback;
+  const parsed = extractJsonObject(result.payload);
+  return parsed ? parseLicenseVerdict(parsed) : fallback;
 }
 
 /**
@@ -212,40 +179,27 @@ export async function suggestCoverSearchQueries(
   options: AiAnalysisOptions = {},
 ): Promise<string[]> {
   const query = rawQuery.trim();
-  const endpoint = llmEndpoint(options.env ?? process.env);
-  if (!endpoint || query.length === 0) {
+  if (query.length === 0) {
     return [];
   }
 
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetchImpl !== 'function') {
-    return [];
-  }
+  const result = await requestChatCompletionJson({
+    stage: 'expand-cover-queries',
+    messages: [
+      { role: 'system', content: COVER_QUERY_EXPAND_PROMPT },
+      { role: 'user', content: `Búsqueda: ${query.slice(0, 200)}` },
+    ],
+    temperature: 0.1,
+    timeoutMs: options.timeoutMs ?? COVER_QUERY_EXPAND_TIMEOUT_MS,
+    env: options.env,
+    fetchImpl: options.fetchImpl,
+    retryDelayMs: options.retryDelayMs,
+    sleepImpl: options.sleepImpl,
+  });
 
-  try {
-    const response = await fetchImpl(chatCompletionsUrl(endpoint.baseUrl), {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${endpoint.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: endpoint.model,
-        messages: [
-          { role: 'system', content: COVER_QUERY_EXPAND_PROMPT },
-          { role: 'user', content: `Búsqueda: ${query.slice(0, 200)}` },
-        ],
-        temperature: 0.1,
-      }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? COVER_QUERY_EXPAND_TIMEOUT_MS),
-    });
-
-    if (!response.ok) return [];
-    const parsed = extractJsonObject(await response.json());
-    return parseQueryList(parsed?.queries);
-  } catch {
-    return [];
-  }
+  if (!result) return [];
+  const parsed = extractJsonObject(result.payload);
+  return parseQueryList(parsed?.queries);
 }
 
 function extractJsonObject(payload: unknown): Record<string, unknown> | null {

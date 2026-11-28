@@ -34,6 +34,25 @@ export function llmEndpoint(env: NodeJS.ProcessEnv = process.env): LlmEndpoint |
   };
 }
 
+/**
+ * Optional fallback LLM endpoint (`LLM_FALLBACK_BASE_URL` + `LLM_FALLBACK_API_KEY`),
+ * defaulting its model to the primary endpoint's model or `DEFAULT_LLM_MODEL`.
+ */
+export function llmFallbackEndpoint(env: NodeJS.ProcessEnv = process.env): LlmEndpoint | null {
+  const baseUrl = env.LLM_FALLBACK_BASE_URL?.trim();
+  const apiKey = env.LLM_FALLBACK_API_KEY?.trim();
+  if (!baseUrl || !apiKey) {
+    return null;
+  }
+
+  const endpoint = llmEndpoint(env);
+  return {
+    baseUrl: baseUrl.replace(/\/+$/, ''),
+    apiKey,
+    model: env.LLM_FALLBACK_MODEL?.trim() || endpoint?.model || DEFAULT_LLM_MODEL,
+  };
+}
+
 /** OpenAI-compatible chat completions URL for the configured base. */
 export function chatCompletionsUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
