@@ -53,6 +53,16 @@ const safeCtaUrl = safeExternalUrl(ctaUrl) ?? null;
 					Ficha
 				</button>
 			)}
+			{title && (
+				<button
+					class="crumb topbar-share-btn"
+					id="shareBookBtn"
+					type="button"
+					title="Compartir tarjeta de lectura en X, Instagram o Threads"
+				>
+					✦ Compartir
+				</button>
+			)}
 			{safeCtaUrl && (
 				<a
 					class="crumb topbar-cta-link"

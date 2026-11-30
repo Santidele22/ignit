@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ignit Logo — 01 · Chispa y Lomo</title>
+<style>
+  :root {
+    --bg: #f4efe4;
+    --fg: #23201a;
+    --card: #fbf8f0;
+    --secondary: #ece5d4;
+    --muted-fg: #6f6657;
+    --border: #ddd2bc;
+    --aka: #2f5aa8;
+    --aka-deep: #224485;
+    --aka-fg: #f8fafc;
+    --saved: #2b6a4b;
+    --radius: 0.375rem;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mincho: Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  }
+
+  [data-theme="noche-azul"] {
+    --bg: #04050a;
+    --fg: #e6edf7;
+    --card: #060810;
+    --secondary: #080c17;
+    --muted-fg: #8296b8;
+    --border: #232941;
+    --aka: #5f86c9;
+    --aka-deep: #43649e;
+    --aka-fg: #04050a;
+    --saved: #8fd0b4;
+  }
+
+  [data-theme="tinta"] {
+    --bg: #14110d;
+    --fg: #eae3d3;
+    --card: #1c1812;
+    --secondary: #241f17;
+    --muted-fg: #a29681;
+    --border: #322b20;
+    --aka: #5f86c9;
+    --aka-deep: #43649e;
+    --aka-fg: #04050a;
+    --saved: #8fd0b4;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-feature-settings: "palt" 1;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  :focus-visible { outline: 2px solid var(--aka); outline-offset: 3px; }
+  ::selection { background: var(--aka); color: var(--aka-fg); }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+    flex-wrap: wrap;
+  }
+
+  .meta-title { display: flex; flex-direction: column; gap: 2px; }
+  .meta-title h1 { margin: 0; font-family: var(--font-mincho); font-size: 18px; font-weight: 600; }
+  .meta-title span { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-fg); }
+
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--muted-fg);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--aka);
+    color: var(--aka-fg);
+    font-weight: 600;
+  }
+
+  .btn-copy {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--fg);
+    border-radius: var(--radius);
+    padding: 8px 13px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .btn-copy:hover { border-color: var(--aka); color: var(--aka); }
+
+  .wrap {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 32px 32px 56px;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 24px;
+  }
+
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 4px);
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .panel-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted-fg);
+    margin: 0;
+  }
+
+  /* Hero lockup */
+  .hero-stage {
+    min-height: 290px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding: 36px 24px;
+  }
+
+  .lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .wordmark {
+    font-family: var(--font-mincho);
+    font-size: 56px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--fg);
+  }
+
+  .hero-note {
+    max-width: 520px;
+    text-align: center;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--muted-fg);
+    margin: 0;
+  }
+
+  /* Variants row */
+  .variants {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .var-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .var-box span {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: inherit;
+    opacity: 0.72;
+  }
+
+  /* Scale test */
+  .scale-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    flex-wrap: wrap;
+  }
+
+  .scale-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .scale-item span {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted-fg);
+  }
+
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--aka);
+    color: var(--aka-fg);
+    border-radius: 4px;
+  }
+
+  /* Real UI previews */
+  .ui-stack { display: flex; flex-direction: column; gap: 14px; }
+
+  .mock-nav {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mock-nav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mincho);
+    font-size: 18px;
+  }
+
+  .mock-nav-links {
+    display: flex;
+    gap: 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted-fg);
+  }
+
+  .mock-social {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .mock-quote {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  .mock-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted-fg);
+  }
+
+  .status {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--saved);
+    min-height: 16px;
+  }
+
+  @media (max-width: 960px) {
+    .wrap { grid-template-columns: 1fr; padding: 20px 16px 40px; }
+    .topbar { padding: 14px 16px; }
+    .variants { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body data-theme="papel">
+  <header class="topbar">
+    <div class="meta-title">
+      <h1>01 · Chispa y Lomo</h1>
+      <span>Alternativa 1 de 3 · Libro abierto + chispa de vigilia</span>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Ambiente de prueba">
+        <button type="button" data-t="papel" aria-pressed="true">Papel</button>
+        <button type="button" data-t="noche-azul" aria-pressed="false">Noche Azul</button>
+        <button type="button" data-t="tinta" aria-pressed="false">Tinta</button>
+      </div>
+      <button type="button" class="btn-copy" id="btn-copy">Copiar SVG</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="panel" aria-label="Marca principal y variantes">
+      <h2 class="panel-label">Marca principal y construcción</h2>
+      <div class="hero-stage">
+        <div class="lockup">
+          <svg id="hero-svg" width="68" height="68" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Isotipo Ignit Chispa y Lomo">
+            <!-- Sello contenedor sutil opcional en usos compactos; acá isotipo libre -->
+            <!-- Chispa superior (punto de la 'i' y llama de Ignit) -->
+            <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="var(--aka)"/>
+            <!-- Páginas abiertas formando el lomo / base de la 'i' -->
+            <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="var(--fg)"/>
+            <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="var(--fg)"/>
+          </svg>
+          <span class="wordmark">ignit</span>
+        </div>
+        <p class="hero-note">
+          Dos páginas abiertas forman la base y el lomo central; arriba, una chispa de cuatro puntas reemplaza el punto de la «i» y evoca la lámpara de lectura. Simple, geométrico y sin caracteres kanji.
+        </p>
+      </div>
+
+      <div class="variants">
+        <div class="var-box" style="background:#f4efe4;color:#23201a;border-color:#ddd2bc">
+          <svg width="40" height="40" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="#2f5aa8"/>
+            <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="#23201a"/>
+            <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="#23201a"/>
+          </svg>
+          <span>Papel</span>
+        </div>
+        <div class="var-box" style="background:#060913;color:#e6edf7;border-color:#232941">
+          <svg width="40" height="40" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="#9fc0ee"/>
+            <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="#e6edf7"/>
+            <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="#e6edf7"/>
+          </svg>
+          <span>Noche Azul</span>
+        </div>
+        <div class="var-box" style="background:#2f5aa8;color:#f8fafc;border-color:#224485">
+          <svg width="40" height="40" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="#f8fafc"/>
+            <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="#f8fafc" fill-opacity="0.86"/>
+            <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="#f8fafc" fill-opacity="0.86"/>
+          </svg>
+          <span>Sello / Avatar</span>
+        </div>
+      </div>
+
+      <h2 class="panel-label">Legibilidad por tamaño (App Icon → Favicon)</h2>
+      <div class="scale-row">
+        <div class="scale-item">
+          <span class="stamp" style="width:56px;height:56px;border-radius:12px">
+            <svg width="36" height="36" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="currentColor"/>
+              <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="currentColor" fill-opacity=".88"/>
+              <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="currentColor" fill-opacity=".88"/>
+            </svg>
+          </span>
+          <span>56px App</span>
+        </div>
+        <div class="scale-item">
+          <span class="stamp" style="width:36px;height:36px;border-radius:6px">
+            <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="currentColor"/>
+              <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="currentColor"/>
+              <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <span>36px Nav</span>
+        </div>
+        <div class="scale-item">
+          <span class="stamp" style="width:24px;height:24px;border-radius:4px">
+            <svg width="16" height="16" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="currentColor"/>
+              <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="currentColor"/>
+              <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <span>24px Sello</span>
+        </div>
+        <div class="scale-item">
+          <span class="stamp" style="width:16px;height:16px;border-radius:3px">
+            <svg width="12" height="12" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="currentColor"/>
+              <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="currentColor"/>
+              <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <span>16px Favicon</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Aplicación en interfaz real">
+      <h2 class="panel-label">En contexto real de Ignit</h2>
+      <div class="ui-stack">
+        <div class="mock-nav">
+          <div class="mock-nav-brand">
+            <span class="stamp" style="width:28px;height:28px">
+              <svg width="18" height="18" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="currentColor"/>
+                <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="currentColor"/>
+                <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="currentColor"/>
+              </svg>
+            </span>
+            <span>ignit</span>
+          </div>
+          <div class="mock-nav-links">
+            <span>Catálogo</span>
+            <span>Biblioteca</span>
+            <span>Vigilia</span>
+          </div>
+        </div>
+
+        <div class="mock-social">
+          <span class="panel-label">Sello en tarjeta social (reemplaza 熒)</span>
+          <blockquote class="mock-quote">
+            “El universo (que otros llaman la Biblioteca) se compone de un número indefinido de galerías hexagonales.”
+          </blockquote>
+          <div class="mock-foot">
+            <span>Ficciones · ignit.ar/l/ficciones</span>
+            <span class="stamp" style="width:24px;height:24px">
+              <svg width="15" height="15" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="currentColor"/>
+                <path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="currentColor"/>
+                <path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="currentColor"/>
+              </svg>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:auto">
+        <h2 class="panel-label" style="margin-bottom:8px">Tradeoff</h2>
+        <p style="margin:0;font-size:13px;line-height:1.55;color:var(--muted-fg)">
+          Muy reconocible como ícono de app y comunica al instante <strong>lectura + chispa</strong>; es más simbólico/literal que un monograma tipográfico puro.
+        </p>
+        <div class="status" id="status" role="status" aria-live="polite" style="margin-top:10px"></div>
+      </div>
+    </aside>
+  </main>
+
+<script>
+  document.querySelectorAll('[data-t]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      document.body.dataset.theme = btn.dataset.t;
+    });
+  });
+
+  document.getElementById('btn-copy').addEventListener('click', () => {
+    const svg = `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M32 6C33.4 13.4 36.6 16.6 44 18C36.6 19.4 33.4 22.6 32 30C30.6 22.6 27.4 19.4 20 18C27.4 16.6 30.6 13.4 32 6Z" fill="#2f5aa8"/><path d="M12 31C19.5 31 26.2 33.5 30 37.8V56C25.8 52.2 19.4 50 12 50V31Z" fill="currentColor"/><path d="M52 31C44.5 31 37.8 33.5 34 37.8V56C38.2 52.2 44.6 50 52 50V31Z" fill="currentColor"/></svg>`;
+    if (navigator.clipboard) navigator.clipboard.writeText(svg).catch(() => {});
+    document.getElementById('status').textContent = 'SVG limpio copiado al portapapeles.';
+  });
+</script>
+</body>
+</html>

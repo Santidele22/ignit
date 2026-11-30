@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ignit Logo — 03 · Lámpara Abierta</title>
+<style>
+  :root {
+    --bg: #f4efe4;
+    --fg: #23201a;
+    --card: #fbf8f0;
+    --secondary: #ece5d4;
+    --muted-fg: #6f6657;
+    --border: #ddd2bc;
+    --aka: #2f5aa8;
+    --aka-deep: #224485;
+    --aka-fg: #f8fafc;
+    --saved: #2b6a4b;
+    --radius: 0.375rem;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mincho: Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  }
+
+  [data-theme="noche-azul"] {
+    --bg: #04050a;
+    --fg: #e6edf7;
+    --card: #060810;
+    --secondary: #080c17;
+    --muted-fg: #8296b8;
+    --border: #232941;
+    --aka: #5f86c9;
+    --aka-deep: #43649e;
+    --aka-fg: #04050a;
+    --saved: #8fd0b4;
+  }
+
+  [data-theme="tinta"] {
+    --bg: #14110d;
+    --fg: #eae3d3;
+    --card: #1c1812;
+    --secondary: #241f17;
+    --muted-fg: #a29681;
+    --border: #322b20;
+    --aka: #5f86c9;
+    --aka-deep: #43649e;
+    --aka-fg: #04050a;
+    --saved: #8fd0b4;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-feature-settings: "palt" 1;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  :focus-visible { outline: 2px solid var(--aka); outline-offset: 3px; }
+  ::selection { background: var(--aka); color: var(--aka-fg); }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+    flex-wrap: wrap;
+  }
+
+  .meta-title { display: flex; flex-direction: column; gap: 2px; }
+  .meta-title h1 { margin: 0; font-family: var(--font-mincho); font-size: 18px; font-weight: 600; }
+  .meta-title span { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-fg); }
+
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--muted-fg);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--aka);
+    color: var(--aka-fg);
+    font-weight: 600;
+  }
+
+  .btn-copy {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--fg);
+    border-radius: var(--radius);
+    padding: 8px 13px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .btn-copy:hover { border-color: var(--aka); color: var(--aka); }
+
+  .wrap {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 32px 32px 56px;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 24px;
+  }
+
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 4px);
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .panel-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted-fg);
+    margin: 0;
+  }
+
+  .hero-stage {
+    min-height: 290px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding: 36px 24px;
+  }
+
+  .lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .wordmark {
+    font-family: var(--font-sans);
+    font-size: 52px;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--fg);
+  }
+
+  .hero-note {
+    max-width: 520px;
+    text-align: center;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--muted-fg);
+    margin: 0;
+  }
+
+  .variants {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .var-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .var-box span {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: inherit;
+    opacity: 0.72;
+  }
+
+  .scale-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    flex-wrap: wrap;
+  }
+
+  .scale-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .scale-item span {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted-fg);
+  }
+
+  .badge-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #060913;
+    border: 1px solid #232941;
+    border-radius: 12px;
+  }
+
+  .ui-stack { display: flex; flex-direction: column; gap: 14px; }
+
+  .mock-nav {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mock-nav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-sans);
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+
+  .mock-nav-links {
+    display: flex;
+    gap: 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted-fg);
+  }
+
+  .mock-social {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .mock-quote {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  .mock-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted-fg);
+  }
+
+  .status {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--saved);
+    min-height: 16px;
+  }
+
+  @media (max-width: 960px) {
+    .wrap { grid-template-columns: 1fr; padding: 20px 16px 40px; }
+    .topbar { padding: 14px 16px; }
+    .variants { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body data-theme="noche-azul">
+  <header class="topbar">
+    <div class="meta-title">
+      <h1>03 · Lámpara Abierta</h1>
+      <span>Alternativa 3 de 3 · Cono de luz de Vigilia + horizonte de página</span>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Ambiente de prueba">
+        <button type="button" data-t="papel" aria-pressed="false">Papel</button>
+        <button type="button" data-t="noche-azul" aria-pressed="true">Noche Azul</button>
+        <button type="button" data-t="tinta" aria-pressed="false">Tinta</button>
+      </div>
+      <button type="button" class="btn-copy" id="btn-copy">Copiar SVG</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="panel" aria-label="Marca principal y variantes">
+      <h2 class="panel-label">Marca principal y construcción</h2>
+      <div class="hero-stage">
+        <div class="lockup">
+          <svg width="72" height="72" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Isotipo Ignit Lámpara Abierta">
+            <!-- Cono de luz proyectado por la lámpara -->
+            <path d="M23 20H41L53 46H11L23 20Z" fill="var(--aka)" fill-opacity="0.22"/>
+            <!-- Pantalla / cúpula de lámpara de lectura -->
+            <path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="var(--fg)"/>
+            <!-- Filamento / punto de luz -->
+            <circle cx="32" cy="23.5" r="3" fill="var(--aka)"/>
+            <!-- Horizonte de libro abierto iluminado -->
+            <path d="M10 47.5L32 54L54 47.5" stroke="var(--fg)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="wordmark">ignit</span>
+        </div>
+        <p class="hero-note">
+          Inspirado directamente en el <strong>modo Vigilia</strong>: una lámpara minimalista proyecta un cono de luz sobre el horizonte abierto de un libro. Muy distintivo como avatar en X/Instagram/Threads e ícono de app.
+        </p>
+      </div>
+
+      <div class="variants">
+        <div class="var-box" style="background:#f4efe4;color:#23201a;border-color:#ddd2bc">
+          <svg width="42" height="42" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M23 20H41L53 46H11L23 20Z" fill="#2f5aa8" fill-opacity="0.2"/>
+            <path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="#23201a"/>
+            <circle cx="32" cy="23.5" r="3" fill="#2f5aa8"/>
+            <path d="M10 47.5L32 54L54 47.5" stroke="#23201a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Papel</span>
+        </div>
+        <div class="var-box" style="background:#060913;color:#e6edf7;border-color:#232941">
+          <svg width="42" height="42" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M23 20H41L53 46H11L23 20Z" fill="#5f86c9" fill-opacity="0.28"/>
+            <path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="#e6edf7"/>
+            <circle cx="32" cy="23.5" r="3" fill="#9fc0ee"/>
+            <path d="M10 47.5L32 54L54 47.5" stroke="#e6edf7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Noche Azul</span>
+        </div>
+        <div class="var-box" style="background:#14110d;color:#eae3d3;border-color:#322b20">
+          <svg width="42" height="42" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M23 20H41L53 46H11L23 20Z" fill="#5f86c9" fill-opacity="0.24"/>
+            <path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="#eae3d3"/>
+            <circle cx="32" cy="23.5" r="3" fill="#9fc0ee"/>
+            <path d="M10 47.5L32 54L54 47.5" stroke="#eae3d3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Tinta</span>
+        </div>
+      </div>
+
+      <h2 class="panel-label">Legibilidad por tamaño (Avatar social → Favicon)</h2>
+      <div class="scale-row">
+        <div class="scale-item">
+          <span class="badge-mark" style="width:56px;height:56px;border-radius:50%">
+            <svg width="36" height="36" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M23 20H41L53 46H11L23 20Z" fill="#5f86c9" fill-opacity="0.34"/>
+              <path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="#e6edf7"/>
+              <circle cx="32" cy="23.5" r="3" fill="#9fc0ee"/>
+              <path d="M10 47.5L32 54L54 47.5" stroke="#e6edf7" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span>56px Avatar X/IG</span>
+        </div>
+        <div class="scale-item">
+          <span class="badge-mark" style="width:36px;height:36px;border-radius:8px">
+            <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M23 20H41L53 46H11L23 20Z" fill="#5f86c9" fill-opacity="0.36"/>
+              <path d="M21 20C21 13 26 9 32 9C38 9 43 13 43 20H21Z" fill="#e6edf7"/>
+              <path d="M10 47.5L32 54L54 47.5" stroke="#e6edf7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span>36px Nav</span>
+        </div>
+        <div class="scale-item">
+          <span class="badge-mark" style="width:24px;height:24px;border-radius:5px">
+            <svg width="16" height="16" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M22 20H42L53 46H11L22 20Z" fill="#5f86c9" fill-opacity="0.45"/>
+              <path d="M20 20C20 12 25 8 32 8C39 8 44 12 44 20H20Z" fill="#e6edf7"/>
+              <path d="M10 47.5L32 54L54 47.5" stroke="#e6edf7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span>24px Sello</span>
+        </div>
+        <div class="scale-item">
+          <span class="badge-mark" style="width:16px;height:16px;border-radius:3px">
+            <svg width="12" height="12" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M20 18H44L54 48H10L20 18Z" fill="#9fc0ee" fill-opacity="0.45"/>
+              <path d="M18 20C18 11 24 7 32 7C40 7 46 11 46 20H18Z" fill="#e6edf7"/>
+              <path d="M10 48L32 55L54 48" stroke="#e6edf7" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span>16px Favicon</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Aplicación en interfaz real">
+      <h2 class="panel-label">En contexto real de Ignit</h2>
+      <div class="ui-stack">
+        <div class="mock-nav">
+          <div class="mock-nav-brand">
+            <svg width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M23 20H41L53 46H11L23 20Z" fill="var(--aka)" fill-opacity="0.28"/>
+              <path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="var(--fg)"/>
+              <circle cx="32" cy="23.5" r="3" fill="var(--aka)"/>
+              <path d="M10 47.5L32 54L54 47.5" stroke="var(--fg)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>ignit</span>
+          </div>
+          <div class="mock-nav-links">
+            <span>Catálogo</span>
+            <span>Biblioteca</span>
+            <span>Vigilia</span>
+          </div>
+        </div>
+
+        <div class="mock-social">
+          <span class="panel-label">Sello en tarjeta social (reemplaza 熒)</span>
+          <blockquote class="mock-quote">
+            “El problema real no es que los nodos fallen, sino que fallen parcialmente mientras el resto del sistema sigue respondiendo.”
+          </blockquote>
+          <div class="mock-foot">
+            <span>DDIA · ignit.ar/l/ddia-cap5</span>
+            <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M23 20H41L53 46H11L23 20Z" fill="var(--aka)" fill-opacity="0.32"/>
+              <path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="var(--fg)"/>
+              <circle cx="32" cy="23.5" r="3" fill="var(--aka)"/>
+              <path d="M10 47.5L32 54L54 47.5" stroke="var(--fg)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:auto">
+        <h2 class="panel-label" style="margin-bottom:8px">Tradeoff</h2>
+        <p style="margin:0;font-size:13px;line-height:1.55;color:var(--muted-fg)">
+          Silueta súper distintiva y atmosférica para avatares de X/Instagram/Threads (evoca al instante el modo Vigilia); en tamaños muy chicos (`16px`) requiere la versión simplificada con trazos más gruesos.
+        </p>
+        <div class="status" id="status" role="status" aria-live="polite" style="margin-top:10px"></div>
+      </div>
+    </aside>
+  </main>
+
+<script>
+  document.querySelectorAll('[data-t]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      document.body.dataset.theme = btn.dataset.t;
+    });
+  });
+
+  document.getElementById('btn-copy').addEventListener('click', () => {
+    const svg = `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M23 20H41L53 46H11L23 20Z" fill="#5f86c9" fill-opacity="0.28"/><path d="M22 20C22 13.4 26.5 9 32 9C37.5 9 42 13.4 42 20H22Z" fill="currentColor"/><circle cx="32" cy="23.5" r="3" fill="#5f86c9"/><path d="M10 47.5L32 54L54 47.5" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    if (navigator.clipboard) navigator.clipboard.writeText(svg).catch(() => {});
+    document.getElementById('status').textContent = 'SVG limpio copiado al portapapeles.';
+  });
+</script>
+</body>
+</html>

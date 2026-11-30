@@ -1,4 +1,5 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { IgnitMark } from '../../../shared/ui/IgnitMark';
 import { isOpenLicense } from '../../../entities/book/open-licenses';
 import { signOutCleanly } from '../../auth/api/authActions';
 import { BookClutterPanel } from './BookClutterPanel';
@@ -252,7 +253,7 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 				<div class="admin-top-inner">
 					<span class="admin-brand">
 						<span class="sello" aria-hidden="true">
-							熒
+							<IgnitMark size={16} />
 						</span>
 						Ignit <span class="brand-divider" aria-hidden="true">·</span> Panel de administración
 					</span>

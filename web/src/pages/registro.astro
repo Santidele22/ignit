@@ -4,6 +4,7 @@ import '../app/styles/global.css';
 import { SITE_NAME } from '../app/config/site';
 import RegisterForm from '../features/auth/RegisterForm';
 import ThemeScript from '../shared/ui/ThemeScript.astro';
+import IgnitMark from '../shared/ui/IgnitMark.astro';
 ---
 
 <!doctype html>
@@ -39,7 +40,7 @@ import ThemeScript from '../shared/ui/ThemeScript.astro';
 		<main class="auth-shell flex min-h-dvh items-center justify-center">
 			<div class="w-full max-w-sm">
 				<a href="/" class="flex items-center justify-center gap-2.5">
-					<span class="hanko size-8 rounded-[5px] font-mono text-[11px]" aria-hidden="true">IG</span>
+					<span class="hanko size-8 rounded-[5px]" aria-hidden="true"><IgnitMark size={18} /></span>
 					<span class="text-left leading-none">
 						<span class="block font-mincho text-lg font-semibold tracking-tight">{SITE_NAME}</span>
 						<span class="block text-[9px] tracking-[0.35em] text-muted-foreground">VIGILIA</span>

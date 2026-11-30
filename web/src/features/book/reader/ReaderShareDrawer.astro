@@ -1,0 +1,263 @@
+---
+import IgnitMark from '../../../shared/ui/IgnitMark.astro';
+
+interface Props {
+	title: string | null;
+	author: string | null;
+	initialPage: number;
+	initialPct: number;
+}
+
+const { title, author, initialPage, initialPct } = Astro.props;
+const safeTitle = title ?? 'Lectura en Ignit';
+const safeAuthor = author ?? 'Ignit';
+---
+
+	<!-- Dirección 02: Cajón rápido en Vigilia (sin salir de la lectura) -->
+	<aside class="share-deck" id="shareDeck" aria-label="Compartir cita o avance" hidden>
+		<div class="deck-head">
+			<span>Compartir desde Vigilia</span>
+			<div class="share-head-actions">
+				<button type="button" class="share-studio-trigger" id="openShareStudioBtn">Estudio completo ↗</button>
+				<button type="button" id="shareDeckClose">Cerrar</button>
+			</div>
+		</div>
+
+		<div class="share-deck-body">
+			<div class="vd-seg share-mode-seg" role="group" aria-label="Tipo de tarjeta">
+				<button type="button" data-share-mode="cita" aria-pressed="true">Cita seleccionada</button>
+				<button type="button" data-share-mode="libro" aria-pressed="false">Mi avance</button>
+			</div>
+
+			<div class="share-preview-well">
+				<article
+					class="social-card-preview"
+					id="drawerCardPreview"
+					data-ratio="9:16"
+					data-theme="noche-azul"
+					data-scale="auto"
+				>
+					<div class="scp-top">
+						<span class="scp-kicker" id="drawerCardKicker">Cita de Vigilia</span>
+						<span class="scp-meta" id="drawerCardMeta">pág. {initialPage}</span>
+					</div>
+
+					<div class="scp-body" id="drawerCardCita">
+						<span class="scp-qmark" aria-hidden="true">“</span>
+						<blockquote class="scp-quote" id="drawerCardQuote">
+							Seleccioná cualquier pasaje del libro para convertirlo en una tarjeta editorial lista para compartir.
+						</blockquote>
+						<p class="scp-note" id="drawerCardNote" hidden></p>
+					</div>
+
+					<div class="scp-body scp-book" id="drawerCardLibro" hidden>
+						<strong class="scp-book-title">{safeTitle}</strong>
+						<span class="scp-book-author">{safeAuthor}</span>
+						<div class="scp-wire-wrap" id="drawerCardProgressWrap">
+							<div class="scp-wire"><i id="drawerCardWire" style={`width:${initialPct}%`}></i></div>
+							<span class="scp-pct" id="drawerCardPct">{initialPct}% · pág. {initialPage}</span>
+						</div>
+						<p class="scp-note" id="drawerCardNoteBook" hidden></p>
+					</div>
+
+					<div class="scp-foot">
+						<div class="scp-source">
+							<strong>{safeTitle}</strong>
+							<span>{safeAuthor}</span>
+							<span class="scp-handle" id="drawerCardHandle" hidden></span>
+						</div>
+						<span class="scp-hanko" aria-hidden="true"><IgnitMark size={13} /></span>
+					</div>
+				</article>
+			</div>
+
+			<div class="share-ratio-row" role="group" aria-label="Formato por red social">
+				<button type="button" class="share-pill" data-share-ratio="9:16" aria-pressed="true">IG Story 9:16</button>
+				<button type="button" class="share-pill" data-share-ratio="4:5" aria-pressed="false">IG / Threads 4:5</button>
+				<button type="button" class="share-pill" data-share-ratio="16:9" aria-pressed="false">X 16:9</button>
+				<button type="button" class="share-pill" data-share-ratio="1:1" aria-pressed="false">1:1</button>
+			</div>
+
+			<div class="vd-row">
+				<span class="vd-label">Paleta</span>
+				<div class="vd-seg" role="group" aria-label="Paleta de tarjeta">
+					<button type="button" data-share-theme="noche-azul" aria-pressed="true">Noche</button>
+					<button type="button" data-share-theme="papel" aria-pressed="false">Papel</button>
+					<button type="button" data-share-theme="tinta" aria-pressed="false">Tinta</button>
+				</div>
+			</div>
+
+			<div class="share-field">
+				<label for="drawerNoteInput">Tu línea personal (opcional)</label>
+				<input
+					id="drawerNoteInput"
+					type="text"
+					maxlength="120"
+					placeholder="Sumá una impresión breve para abrir charla…"
+				/>
+			</div>
+		</div>
+
+		<div class="share-deck-foot">
+			<button type="button" class="share-primary-btn" id="drawerDownloadBtn">Descargar PNG</button>
+			<div class="share-net-row">
+				<button type="button" class="share-net-btn" data-share-net="x">X / Twitter</button>
+				<button type="button" class="share-net-btn" data-share-net="threads">Threads</button>
+				<button type="button" class="share-net-btn" data-share-net="whatsapp">WhatsApp</button>
+				<button type="button" class="share-net-btn" id="drawerCopyLinkBtn">Copiar link</button>
+			</div>
+			<p class="share-status" id="drawerShareStatus" role="status" aria-live="polite"></p>
+		</div>
+	</aside>
+
+	<!-- Dirección 01: Mesa de edición (estudio completo opcional) -->
+	<div
+		class="vigilia-summary-backdrop share-studio-backdrop"
+		id="shareStudioModal"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="shareStudioTitle"
+		hidden
+	>
+		<div class="share-studio-card">
+			<header class="share-studio-head">
+				<div class="share-studio-brand">
+					<span class="scp-hanko" aria-hidden="true"><IgnitMark size={15} /></span>
+					<div>
+						<h2 id="shareStudioTitle">Mesa de edición · Compartir</h2>
+						<span id="studioDimLabel">1080 × 1920 px · PNG</span>
+					</div>
+				</div>
+				<div class="share-studio-head-right">
+					<div class="vd-seg" role="group" aria-label="Tipo de tarjeta en estudio">
+						<button type="button" data-studio-mode="cita" aria-pressed="true">Cita de Vigilia</button>
+						<button type="button" data-studio-mode="libro" aria-pressed="false">Libro y progreso</button>
+					</div>
+					<button type="button" class="report-modal-close" id="shareStudioCloseBtn" aria-label="Cerrar estudio">✕</button>
+				</div>
+			</header>
+
+			<div class="share-studio-grid">
+				<section class="share-studio-stage" aria-label="Vista previa de tarjeta">
+					<div class="share-ratio-row" role="group" aria-label="Formato de exportación">
+						<button type="button" class="share-pill" data-studio-ratio="16:9" aria-pressed="false">X 16:9</button>
+						<button type="button" class="share-pill" data-studio-ratio="4:5" aria-pressed="false">IG Feed / Threads 4:5</button>
+						<button type="button" class="share-pill" data-studio-ratio="9:16" aria-pressed="true">IG Story 9:16</button>
+						<button type="button" class="share-pill" data-studio-ratio="1:1" aria-pressed="false">Cuadrado 1:1</button>
+					</div>
+
+					<div class="share-studio-canvas-well">
+						<article
+							class="social-card-preview studio-card-lg"
+							id="studioCardPreview"
+							data-ratio="9:16"
+							data-theme="noche-azul"
+							data-scale="auto"
+						>
+							<div class="scp-top">
+								<span class="scp-kicker" id="studioCardKicker">Cita de Vigilia</span>
+								<span class="scp-meta" id="studioCardMeta">pág. {initialPage}</span>
+							</div>
+
+							<div class="scp-body" id="studioCardCita">
+								<span class="scp-qmark" aria-hidden="true">“</span>
+								<blockquote class="scp-quote" id="studioCardQuote">
+									Seleccioná cualquier pasaje del libro para convertirlo en una tarjeta editorial.
+								</blockquote>
+								<p class="scp-note" id="studioCardNote" hidden></p>
+							</div>
+
+							<div class="scp-body scp-book" id="studioCardLibro" hidden>
+								<strong class="scp-book-title">{safeTitle}</strong>
+								<span class="scp-book-author">{safeAuthor}</span>
+								<div class="scp-wire-wrap" id="studioCardProgressWrap">
+									<div class="scp-wire"><i id="studioCardWire" style={`width:${initialPct}%`}></i></div>
+									<span class="scp-pct" id="studioCardPct">{initialPct}% · pág. {initialPage}</span>
+								</div>
+								<p class="scp-note" id="studioCardNoteBook" hidden></p>
+							</div>
+
+							<div class="scp-foot">
+								<div class="scp-source">
+									<strong>{safeTitle}</strong>
+									<span>{safeAuthor}</span>
+									<span class="scp-handle" id="studioCardHandle" hidden></span>
+								</div>
+								<div class="scp-seal-group">
+									<span class="scp-url" id="studioCardUrl">ignit</span>
+									<span class="scp-hanko" aria-hidden="true"><IgnitMark size={14} /></span>
+								</div>
+							</div>
+						</article>
+					</div>
+				</section>
+
+				<aside class="share-studio-inspector" aria-label="Opciones de personalización">
+					<div class="share-field">
+						<label>Paleta de tarjeta</label>
+						<div class="vd-seg" role="group" aria-label="Paleta en estudio">
+							<button type="button" data-studio-theme="papel" aria-pressed="false">Papel</button>
+							<button type="button" data-studio-theme="noche-azul" aria-pressed="true">Noche Azul</button>
+							<button type="button" data-studio-theme="tinta" aria-pressed="false">Tinta</button>
+						</div>
+					</div>
+
+					<div class="share-field">
+						<div class="share-label-row">
+							<label>Escala de cita</label>
+							<span class="share-length-badge" id="studioLengthBadge">Ideal para feed</span>
+						</div>
+						<div class="vd-seg" role="group" aria-label="Escala tipográfica">
+							<button type="button" data-studio-scale="auto" aria-pressed="true">Auto</button>
+							<button type="button" data-studio-scale="s" aria-pressed="false">S</button>
+							<button type="button" data-studio-scale="m" aria-pressed="false">M</button>
+							<button type="button" data-studio-scale="l" aria-pressed="false">L</button>
+						</div>
+					</div>
+
+					<div class="share-field">
+						<label for="studioQuoteInput">Cita editable</label>
+						<textarea id="studioQuoteInput" rows="3" maxlength="320"></textarea>
+					</div>
+
+					<div class="share-toggles">
+						<label class="share-check">
+							<span>Firma del lector (@usuario)</span>
+							<input type="checkbox" id="studioChkHandle" />
+						</label>
+						<input id="studioHandleInput" type="text" placeholder="@tu_usuario" maxlength="36" hidden />
+						<label class="share-check">
+							<span>Mostrar capítulo y página</span>
+							<input type="checkbox" id="studioChkMeta" checked />
+						</label>
+						<label class="share-check">
+							<span>Mostrar barra de avance (libro)</span>
+							<input type="checkbox" id="studioChkProgress" checked />
+						</label>
+					</div>
+
+					<div class="share-field">
+						<label for="studioCaptionInput">Disparador de charla (1 clic)</label>
+						<div class="share-hook-chips" role="group" aria-label="Disparadores rápidos">
+							<button type="button" class="share-chip" data-studio-hook="subrayado" aria-pressed="true">Subrayado de hoy</button>
+							<button type="button" class="share-chip" data-studio-hook="debate" aria-pressed="false">¿Quién más leyó esto?</button>
+							<button type="button" class="share-chip" data-studio-hook="reflexion" aria-pressed="false">Me dejó pensando</button>
+						</div>
+						<textarea id="studioCaptionInput" rows="3"></textarea>
+						<span class="share-char-count" id="studioCharCount">0 / 280 caracteres (X)</span>
+					</div>
+
+					<div class="share-studio-actions">
+						<button type="button" class="share-primary-btn" id="studioDownloadBtn">Descargar tarjeta PNG</button>
+						<div class="share-net-row">
+							<button type="button" class="share-net-btn" data-studio-net="x">Abrir en X</button>
+							<button type="button" class="share-net-btn" data-studio-net="threads">Threads</button>
+							<button type="button" class="share-net-btn" data-studio-net="whatsapp">WhatsApp</button>
+							<button type="button" class="share-net-btn" id="studioCopyTextBtn">Copiar texto</button>
+						</div>
+						<p class="share-status" id="studioShareStatus" role="status" aria-live="polite"></p>
+					</div>
+				</aside>
+			</div>
+		</div>
+	</div>

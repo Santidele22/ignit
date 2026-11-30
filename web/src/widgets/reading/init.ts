@@ -7,6 +7,7 @@ import { initMarkActions } from './markActions';
 import { initReaderPrefs } from './prefs';
 import { initScrollInput } from './scroll';
 import { initSelection } from './selection';
+import { initSocialShare } from './share';
 import { initSaveButton } from './status';
 import { initTimer } from './timer';
 import { initTts } from './tts';
@@ -29,5 +30,6 @@ export function initReader(): void {
 	initSaveButton();
 	initSelection();
 	initMarkActions();
+	initSocialShare();
 	initTts();
 }

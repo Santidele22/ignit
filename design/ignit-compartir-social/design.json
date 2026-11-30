@@ -1,0 +1,27 @@
+{
+  "title": "Tarjetas sociales para compartir (Cita de Vigilia y progreso)",
+  "brief": "Flujo para compartir citas subrayadas («Cita de Vigilia») y tarjetas de libro/progreso desde Ignit hacia X/Twitter (16:9), Instagram Stories (9:16) y Threads/Feed (1:1), con selector de paletas del sistema (Papel, Noche Azul, Tinta) y disparadores de conversación.",
+  "artboards": [
+    {
+      "file": "01-mesa-de-edicion.html",
+      "title": "Mesa de edición (estudio dedicado)",
+      "tradeoff": "Máximo control sobre formato (16:9, 4:5, 9:16, 1:1), escala tipográfica S/M/L, firma @usuario, paleta y disparadores de 1 clic; saca al lector temporalmente de la página de lectura",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-cajon-en-vigilia.html",
+      "title": "Cajón en Vigilia (sin salir de la lectura)",
+      "tradeoff": "Cero desvío y máxima conversión en el instante en que el lector subraya un pasaje; menos espacio para ajustar detalles finos o comparar formatos a la vez",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-vitrina-multiformato.html",
+      "title": "Vitrina multiformato (kit en contexto de feed)",
+      "tradeoff": "Muestra en simultáneo cómo rinde la misma cita o avance dentro de X, IG Stories y Threads con disparador de charla; es más densa y aprovecha mejor pantallas anchas",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

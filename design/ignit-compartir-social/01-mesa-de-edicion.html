@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ignit — 01 · Mesa de edición (Tarjetas sociales)</title>
+<style>
+  :root {
+    --background: #f4efe4;
+    --foreground: #23201a;
+    --card: #fbf8f0;
+    --secondary: #ece5d4;
+    --muted: #ebe4d2;
+    --muted-foreground: #6f6657;
+    --accent: #e9e1cd;
+    --border: #ddd2bc;
+    --aka: #2f5aa8;
+    --aka-deep: #224485;
+    --aka-foreground: #f8fafc;
+    --ink-soft: #57503f;
+    --saved: #2b6a4b;
+    --radius: 0.375rem;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mincho: Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "palt" 1;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--aka);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--aka);
+    color: var(--aka-foreground);
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .hanko {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    background: var(--aka);
+    color: var(--aka-foreground);
+    font-family: var(--font-mincho);
+    font-size: 15px;
+    box-shadow: 0 1px 0 0 rgb(0 0 0 / 0.15) inset;
+    flex-shrink: 0;
+  }
+
+  .brand-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .brand-title {
+    font-family: var(--font-mincho);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    background: var(--background);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    padding: 8px 13px;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--aka);
+    color: var(--aka-foreground);
+    font-weight: 600;
+  }
+
+  .btn-ghost {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--foreground);
+    border-radius: var(--radius);
+    padding: 8px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn-ghost:hover {
+    border-color: var(--aka);
+    color: var(--aka);
+  }
+
+  /* Main layout */
+  .workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(340px, 430px);
+    min-height: 0;
+  }
+
+  /* Left: Canvas stage */
+  .stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 36px 24px;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(47, 90, 168, 0.06), transparent 62%),
+      var(--background);
+    border-right: 1px solid var(--border);
+    gap: 20px;
+  }
+
+  .stage-bar {
+    width: 100%;
+    max-width: 780px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .stage-pill-group {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .ratio-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink-soft);
+    border-radius: var(--radius);
+    padding: 7px 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  }
+
+  .ratio-btn .dim {
+    color: var(--muted-foreground);
+    font-size: 10px;
+  }
+
+  .ratio-btn[aria-pressed="true"] {
+    background: var(--foreground);
+    border-color: var(--foreground);
+    color: var(--background);
+  }
+
+  .ratio-btn[aria-pressed="true"] .dim {
+    color: var(--secondary);
+  }
+
+  .stage-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted-foreground);
+  }
+
+  /* Export Card Container */
+  .canvas-frame {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 460px;
+  }
+
+  .social-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: width 220ms ease, height 220ms ease, background 220ms ease, color 220ms ease, border-color 220ms ease;
+    border-radius: calc(var(--radius) + 4px);
+    box-shadow: 0 22px 48px -24px rgba(20, 17, 13, 0.28);
+  }
+
+  /* Ratios */
+  .social-card[data-ratio="16:9"] {
+    width: min(740px, 100%);
+    aspect-ratio: 16 / 9;
+    padding: 36px 44px;
+  }
+
+  .social-card[data-ratio="1:1"] {
+    width: min(490px, 100%);
+    aspect-ratio: 1 / 1;
+    padding: 36px 38px;
+  }
+
+  .social-card[data-ratio="4:5"] {
+    width: min(420px, 100%);
+    aspect-ratio: 4 / 5;
+    padding: 36px 34px;
+  }
+
+  .social-card[data-ratio="9:16"] {
+    width: min(335px, 100%);
+    aspect-ratio: 9 / 16;
+    padding: 32px 26px;
+  }
+
+  /* Card Themes — strictly synced from design/system.md */
+  .social-card[data-theme="papel"] {
+    --c-bg: #f4efe4;
+    --c-surface: #fbf8f0;
+    --c-fg: #23201a;
+    --c-body: #2c2720;
+    --c-muted: #6f6657;
+    --c-border: #ddd2bc;
+    --c-aka: #2f5aa8;
+    --c-aka-fg: #f8fafc;
+    --c-glow: rgba(47, 90, 168, 0.08);
+    background: radial-gradient(circle at 82% 14%, var(--c-glow), transparent 56%), var(--c-bg);
+    color: var(--c-fg);
+    border: 1px solid var(--c-border);
+  }
+
+  .social-card[data-theme="noche-azul"] {
+    --c-bg: #060913;
+    --c-surface: #080c17;
+    --c-fg: #e6edf7;
+    --c-body: #b9c6dd;
+    --c-muted: #8296b8;
+    --c-border: #232941;
+    --c-aka: #5f86c9;
+    --c-aka-fg: #04050a;
+    --c-glow: rgba(95, 134, 201, 0.2);
+    background: radial-gradient(circle at 75% 12%, var(--c-glow), transparent 58%), var(--c-bg);
+    color: var(--c-fg);
+    border: 1px solid var(--c-border);
+  }
+
+  .social-card[data-theme="tinta"] {
+    --c-bg: #14110d;
+    --c-surface: #1c1812;
+    --c-fg: #eae3d3;
+    --c-body: #eae3d3;
+    --c-muted: #a29681;
+    --c-border: #322b20;
+    --c-aka: #5f86c9;
+    --c-aka-fg: #04050a;
+    --c-glow: rgba(95, 134, 201, 0.14);
+    background: radial-gradient(circle at 80% 10%, var(--c-glow), transparent 56%), var(--c-bg);
+    color: var(--c-fg);
+    border: 1px solid var(--c-border);
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--c-border);
+    padding-bottom: 14px;
+  }
+
+  .card-kicker {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--c-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c-aka);
+    display: inline-block;
+  }
+
+  .card-chapter {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--c-muted);
+  }
+
+  /* Quote body */
+  .card-center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 20px 0;
+    gap: 16px;
+  }
+
+  .quote-mark {
+    font-family: var(--font-mincho);
+    font-size: 38px;
+    line-height: 0.6;
+    color: var(--c-aka);
+    user-select: none;
+  }
+
+  .quote-text {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 25px;
+    line-height: 1.48;
+    color: var(--c-fg);
+    letter-spacing: -0.01em;
+  }
+
+  .social-card[data-ratio="9:16"] .quote-text {
+    font-size: 21px;
+    line-height: 1.52;
+  }
+
+  .social-card[data-ratio="16:9"] .quote-text {
+    font-size: 23px;
+    line-height: 1.44;
+  }
+
+  .social-card[data-ratio="4:5"] .quote-text {
+    font-size: 24px;
+    line-height: 1.5;
+  }
+
+  .social-card[data-scale="s"] .quote-text { font-size: 18px; line-height: 1.56; }
+  .social-card[data-scale="m"] .quote-text { font-size: 23px; line-height: 1.48; }
+  .social-card[data-scale="l"] .quote-text { font-size: 29px; line-height: 1.36; }
+
+  .card-handle {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--c-aka);
+    margin-top: 2px;
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .prompt-chip {
+    border: 1px solid var(--border);
+    background: var(--background);
+    color: var(--ink-soft);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  }
+
+  .prompt-chip:hover,
+  .prompt-chip[aria-pressed="true"] {
+    border-color: var(--aka);
+    background: var(--aka);
+    color: var(--aka-foreground);
+  }
+
+  .scale-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .length-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--saved);
+  }
+
+  .length-pill.warn {
+    color: #a6362f;
+  }
+
+  .handle-input {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: var(--background);
+    color: var(--foreground);
+    border-radius: var(--radius);
+    padding: 7px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .reader-note {
+    margin: 0;
+    padding-left: 12px;
+    border-left: 2px solid var(--c-aka);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--c-muted);
+  }
+
+  /* Book / Progress mode */
+  .book-card-body {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: 24px;
+    align-items: center;
+  }
+
+  .social-card[data-ratio="9:16"] .book-card-body {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .book-cover {
+    width: 112px;
+    aspect-ratio: 2 / 3;
+    border: 1px solid var(--c-border);
+    background: var(--c-surface);
+    border-radius: 3px;
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+
+  .book-cover::before {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--c-border);
+  }
+
+  .social-card[data-ratio="9:16"] .book-cover {
+    width: 104px;
+  }
+
+  .cover-tag {
+    font-family: var(--font-mono);
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--c-aka);
+    padding-left: 6px;
+  }
+
+  .cover-title {
+    font-family: var(--font-mincho);
+    font-size: 14px;
+    line-height: 1.25;
+    color: var(--c-fg);
+    padding-left: 6px;
+  }
+
+  .cover-author {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--c-muted);
+    padding-left: 6px;
+  }
+
+  .book-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .book-heading {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 26px;
+    line-height: 1.2;
+    color: var(--c-fg);
+  }
+
+  .book-byline {
+    font-size: 14px;
+    color: var(--c-muted);
+  }
+
+  .progress-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .progress-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--c-muted);
+  }
+
+  .progress-row strong {
+    color: var(--c-fg);
+    font-weight: 600;
+  }
+
+  .wire {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--c-border);
+    overflow: hidden;
+  }
+
+  .wire-fill {
+    height: 100%;
+    width: 68%;
+    background: var(--c-aka);
+    border-radius: 999px;
+  }
+
+  /* Card footer */
+  .card-foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    border-top: 1px solid var(--c-border);
+    padding-top: 14px;
+  }
+
+  .card-source {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .card-source strong {
+    font-family: var(--font-mincho);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--c-fg);
+  }
+
+  .card-source span {
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+
+  .card-seal {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .card-url {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--c-muted);
+  }
+
+  .card-hanko {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    background: var(--c-aka);
+    color: var(--c-aka-fg);
+    font-family: var(--font-mincho);
+    font-size: 13px;
+  }
+
+  .hidden { display: none !important; }
+
+  /* Right: Inspector panel */
+  .inspector {
+    background: var(--card);
+    padding: 24px 26px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    overflow-y: auto;
+  }
+
+  .panel-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .section-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+    margin: 0;
+  }
+
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .theme-opt {
+    border: 1px solid var(--border);
+    background: var(--background);
+    color: var(--foreground);
+    border-radius: var(--radius);
+    padding: 10px 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    transition: border-color 140ms ease;
+  }
+
+  .theme-opt[aria-pressed="true"] {
+    border-color: var(--aka);
+    box-shadow: 0 0 0 1px var(--aka);
+  }
+
+  .swatch {
+    width: 28px;
+    height: 18px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+  }
+
+  .toggle-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toggle-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .toggle-item input {
+    accent-color: var(--aka);
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+  }
+
+  .caption-box {
+    width: 100%;
+    min-height: 82px;
+    resize: vertical;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.48;
+  }
+
+  .caption-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted-foreground);
+  }
+
+  .action-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .btn-primary {
+    width: 100%;
+    border: 1px solid var(--foreground);
+    background: var(--foreground);
+    color: var(--background);
+    border-radius: var(--radius);
+    padding: 11px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .btn-primary:hover {
+    background: var(--aka);
+    border-color: var(--aka);
+    color: var(--aka-foreground);
+  }
+
+  .social-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .btn-net {
+    border: 1px solid var(--border);
+    background: var(--background);
+    color: var(--foreground);
+    border-radius: var(--radius);
+    padding: 9px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .btn-net:hover {
+    border-color: var(--aka);
+    color: var(--aka);
+  }
+
+  .status-toast {
+    min-height: 20px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--saved);
+    text-align: center;
+  }
+
+  @media (max-width: 960px) {
+    .workspace {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+      padding: 20px 16px;
+    }
+    .canvas-frame {
+      min-height: 320px;
+    }
+    .topbar {
+      padding: 12px 16px;
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="hanko" aria-hidden="true">熒</span>
+      <div class="brand-meta">
+        <span class="brand-title">Mesa de edición · Compartir</span>
+        <span class="brand-sub">Dirección 01 · Estudio dedicado</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="seg" role="group" aria-label="Tipo de tarjeta">
+        <button type="button" data-mode="cita" aria-pressed="true">Cita de Vigilia</button>
+        <button type="button" data-mode="libro" aria-pressed="false">Libro y progreso</button>
+      </div>
+      <a class="btn-ghost" href="#volver" onclick="event.preventDefault(); notify('Volvería al capítulo 3 de Ficciones');">
+        ← Volver a Vigilia
+      </a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage" aria-label="Vista previa de la tarjeta social">
+      <div class="stage-bar">
+        <div class="stage-pill-group" role="group" aria-label="Formato por red social">
+          <button type="button" class="ratio-btn" data-ratio="16:9" aria-pressed="true">
+            X / Twitter <span class="dim">16:9</span>
+          </button>
+          <button type="button" class="ratio-btn" data-ratio="4:5" aria-pressed="false">
+            IG Feed / Threads <span class="dim">4:5</span>
+          </button>
+          <button type="button" class="ratio-btn" data-ratio="9:16" aria-pressed="false">
+            IG Story <span class="dim">9:16</span>
+          </button>
+          <button type="button" class="ratio-btn" data-ratio="1:1" aria-pressed="false">
+            Cuadrado <span class="dim">1:1</span>
+          </button>
+        </div>
+        <span class="stage-meta" id="dim-label">1600 × 900 px · PNG 2x</span>
+      </div>
+
+      <div class="canvas-frame">
+        <article class="social-card" id="card" data-ratio="16:9" data-theme="papel" aria-label="Tarjeta lista para exportar">
+          <div class="card-top">
+            <span class="card-kicker"><span class="card-dot" aria-hidden="true"></span><span id="kicker-text">Cita de Vigilia</span></span>
+            <span class="card-chapter" id="chapter-meta">Cap. III · pág. 64</span>
+          </div>
+
+          <!-- Modo Cita -->
+          <div class="card-center" id="view-cita">
+            <span class="quote-mark" aria-hidden="true">“</span>
+            <blockquote class="quote-text" id="quote-preview">
+              El universo (que otros llaman la Biblioteca) se compone de un número indefinido, y tal vez infinito, de galerías hexagonales.
+            </blockquote>
+            <p class="reader-note" id="note-preview">Releyendo este pasaje en silencio: cada vez suena más a internet.</p>
+          </div>
+
+          <!-- Modo Libro / Progreso -->
+          <div class="card-center hidden" id="view-libro">
+            <div class="book-card-body">
+              <div class="book-cover" aria-hidden="true">
+                <span class="cover-tag">Literatura</span>
+                <span class="cover-title">Ficciones</span>
+                <span class="cover-author">J. L. Borges</span>
+              </div>
+              <div class="book-stats">
+                <h2 class="book-heading">Ficciones</h2>
+                <span class="book-byline">Jorge Luis Borges · 1944</span>
+                <div class="progress-block" id="progress-block">
+                  <div class="progress-row">
+                    <span>Avance en Vigilia</span>
+                    <strong>68% · 124 / 182 pág.</strong>
+                  </div>
+                  <div class="wire" role="progressbar" aria-valuenow="68" aria-valuemin="0" aria-valuemax="100">
+                    <div class="wire-fill"></div>
+                  </div>
+                </div>
+                <p class="reader-note" id="note-preview-book">“La biblioteca de Babel” me voló la cabeza otra vez.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-foot">
+            <div class="card-source">
+              <strong>Ficciones</strong>
+              <span>Jorge Luis Borges · La biblioteca de Babel</span>
+              <span class="card-handle" id="handle-preview">@santidele · leyendo en Ignit</span>
+            </div>
+            <div class="card-seal">
+              <span class="card-url">ignit.ar/l/ficciones</span>
+              <span class="card-hanko" aria-hidden="true">熒</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <aside class="inspector" aria-label="Controles de personalización y publicación">
+      <div class="panel-section">
+        <h2 class="section-label">Atmósfera de la tarjeta</h2>
+        <div class="theme-grid" role="group" aria-label="Paleta de la tarjeta">
+          <button type="button" class="theme-opt" data-theme="papel" aria-pressed="true">
+            <span class="swatch" style="background:linear-gradient(135deg,#f4efe4 68%,#2f5aa8 68%)"></span>
+            Papel
+          </button>
+          <button type="button" class="theme-opt" data-theme="noche-azul" aria-pressed="false">
+            <span class="swatch" style="background:linear-gradient(135deg,#060913 68%,#5f86c9 68%)"></span>
+            Noche Azul
+          </button>
+          <button type="button" class="theme-opt" data-theme="tinta" aria-pressed="false">
+            <span class="swatch" style="background:linear-gradient(135deg,#14110d 68%,#5f86c9 68%)"></span>
+            Tinta
+          </button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="scale-row">
+          <h2 class="section-label">Escala de la cita</h2>
+          <span class="length-pill" id="quote-length">Ideal para feed · 129 car.</span>
+        </div>
+        <div class="seg" role="group" aria-label="Tamaño tipográfico de la cita" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr)">
+          <button type="button" data-scale="s" aria-pressed="false">S · Larga</button>
+          <button type="button" data-scale="m" aria-pressed="true">M · Auto</button>
+          <button type="button" data-scale="l" aria-pressed="false">L · Impacto</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h2 class="section-label">Detalles y firma del lector</h2>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <span>Mostrar firma (@usuario)</span>
+            <input type="checkbox" id="chk-handle" checked>
+          </label>
+          <input class="handle-input" id="handle-input" type="text" value="@santidele" aria-label="Tu usuario en redes" placeholder="@tu_usuario">
+          <label class="toggle-item">
+            <span>Mostrar capítulo y página</span>
+            <input type="checkbox" id="chk-meta" checked>
+          </label>
+          <label class="toggle-item">
+            <span>Incluir nota personal al pie</span>
+            <input type="checkbox" id="chk-note" checked>
+          </label>
+          <label class="toggle-item">
+            <span>Incluir barra de avance (modo libro)</span>
+            <input type="checkbox" id="chk-progress" checked>
+          </label>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <label class="section-label" for="caption-input">Disparador de conversación (1 clic)</label>
+        <div class="chip-row" role="group" aria-label="Disparadores rápidos para el post">
+          <button type="button" class="prompt-chip" data-hook="Subrayado de hoy en Ficciones. ¿Qué pasaje te quedó dando vueltas esta semana?" aria-pressed="true">Subrayado de hoy</button>
+          <button type="button" class="prompt-chip" data-hook="¿Quién más leyó esto y pensó al instante en cómo funciona internet?" aria-pressed="false">¿Quién más leyó esto?</button>
+          <button type="button" class="prompt-chip" data-hook="Me dejó pensando este fragmento de Borges. Recomendadísimo si te gustan los relatos cortos." aria-pressed="false">Me dejó pensando</button>
+        </div>
+        <textarea class="caption-box" id="caption-input">Subrayado de hoy en Ficciones. ¿Qué pasaje te quedó dando vueltas esta semana?
+
+“El universo (que otros llaman la Biblioteca) se compone de un número indefinido de galerías hexagonales.” — Borges.
+ignit.ar/l/ficciones</textarea>
+        <div class="caption-foot">
+          <span id="char-count">225 / 280 caracteres (X)</span>
+          <span>Link público con preview OG</span>
+        </div>
+      </div>
+
+      <div class="action-stack">
+        <button type="button" class="btn-primary" id="btn-download">
+          Descargar tarjeta PNG
+        </button>
+        <div class="social-row">
+          <button type="button" class="btn-net" data-net="X / Twitter">Abrir en X</button>
+          <button type="button" class="btn-net" data-net="Instagram">Copiar p/ IG</button>
+          <button type="button" class="btn-net" data-net="Threads">Threads</button>
+        </div>
+        <div class="status-toast" id="status" role="status" aria-live="polite"></div>
+      </div>
+    </aside>
+  </main>
+
+<script>
+  const card = document.getElementById('card');
+  const dimLabel = document.getElementById('dim-label');
+  const kickerText = document.getElementById('kicker-text');
+  const chapterMeta = document.getElementById('chapter-meta');
+  const viewCita = document.getElementById('view-cita');
+  const viewLibro = document.getElementById('view-libro');
+  const notePreview = document.getElementById('note-preview');
+  const notePreviewBook = document.getElementById('note-preview-book');
+  const progressBlock = document.getElementById('progress-block');
+  const captionInput = document.getElementById('caption-input');
+  const charCount = document.getElementById('char-count');
+  const statusEl = document.getElementById('status');
+
+  const dims = {
+    '16:9': '1600 × 900 px · PNG 2x',
+    '4:5': '1080 × 1350 px · PNG 2x',
+    '9:16': '1080 × 1920 px · PNG 2x',
+    '1:1': '1080 × 1080 px · PNG 2x'
+  };
+
+  const handlePreview = document.getElementById('handle-preview');
+  const handleInput = document.getElementById('handle-input');
+  const chkHandle = document.getElementById('chk-handle');
+
+  function updateHandle() {
+    const raw = handleInput.value.trim();
+    handlePreview.textContent = raw ? `${raw} · leyendo en Ignit` : 'leyendo en Ignit';
+    handlePreview.classList.toggle('hidden', !chkHandle.checked);
+  }
+
+  chkHandle.addEventListener('change', updateHandle);
+  handleInput.addEventListener('input', updateHandle);
+
+  document.querySelectorAll('[data-scale]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-scale]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      card.dataset.scale = btn.dataset.scale;
+    });
+  });
+
+  document.querySelectorAll('[data-hook]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-hook]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      captionInput.value = `${btn.dataset.hook}\n\n“El universo (que otros llaman la Biblioteca) se compone de un número indefinido de galerías hexagonales.” — Borges.\nignit.ar/l/ficciones`;
+      charCount.textContent = `${captionInput.value.length} / 280 caracteres (X)`;
+      notify('Disparador aplicado al texto del post.');
+    });
+  });
+
+  function notify(msg) {
+    statusEl.textContent = msg;
+  }
+
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode;
+      document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      viewCita.classList.toggle('hidden', mode !== 'cita');
+      viewLibro.classList.toggle('hidden', mode !== 'libro');
+      kickerText.textContent = mode === 'cita' ? 'Cita de Vigilia' : 'Lectura en curso';
+    });
+  });
+
+  document.querySelectorAll('[data-ratio]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const ratio = btn.dataset.ratio;
+      document.querySelectorAll('[data-ratio]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      card.dataset.ratio = ratio;
+      dimLabel.textContent = dims[ratio];
+    });
+  });
+
+  document.querySelectorAll('[data-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const theme = btn.dataset.theme;
+      document.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      card.dataset.theme = theme;
+    });
+  });
+
+  document.getElementById('chk-meta').addEventListener('change', e => {
+    chapterMeta.classList.toggle('hidden', !e.target.checked);
+  });
+
+  document.getElementById('chk-note').addEventListener('change', e => {
+    notePreview.classList.toggle('hidden', !e.target.checked);
+    notePreviewBook.classList.toggle('hidden', !e.target.checked);
+  });
+
+  document.getElementById('chk-progress').addEventListener('change', e => {
+    progressBlock.classList.toggle('hidden', !e.target.checked);
+  });
+
+  captionInput.addEventListener('input', () => {
+    charCount.textContent = `${captionInput.value.length} / 280 caracteres (X)`;
+  });
+
+  document.getElementById('btn-download').addEventListener('click', () => {
+    notify(`Tarjeta ${card.dataset.ratio} (${card.dataset.theme}) lista para descargar.`);
+  });
+
+  document.querySelectorAll('[data-net]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      notify(`Texto y tarjeta preparados para ${btn.dataset.net}.`);
+    });
+  });
+</script>
+</body>
+</html>

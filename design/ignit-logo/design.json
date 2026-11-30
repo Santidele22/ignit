@@ -1,0 +1,27 @@
+{
+  "title": "Logo de Ignit (reemplazo del carácter japonés 熒)",
+  "brief": "Tres alternativas de isotipo y marca para Ignit que reemplazan el carácter japonés 熒 en navbar, favicon, app icon y tarjetas sociales, manteniendo el sistema visual Papel, Noche Azul y Tinta.",
+  "artboards": [
+    {
+      "file": "01-chispa-y-lomo.html",
+      "title": "Chispa y Lomo",
+      "tradeoff": "Muy reconocible como ícono de app y comunica al instante lectura + chispa; más simbólico/literal que un monograma tipográfico puro",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-sello-i-vigilia.html",
+      "title": "Sello «I» de Vigilia",
+      "tradeoff": "Máxima sobriedad editorial (ex-libris / señalador) y reemplazo directo 1:1 del sello actual; depende más del nombre Ignit para evocar la metáfora de luz",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-lampara-abierta.html",
+      "title": "Lámpara Abierta",
+      "tradeoff": "Silueta muy distintiva y atmosférica para avatares en X/Instagram/Threads (evoca el modo Vigilia); en 16px requiere la variante de trazos gruesos",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

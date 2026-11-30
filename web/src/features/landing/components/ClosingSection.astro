@@ -7,6 +7,8 @@
  * sesión: con cuenta manda a la biblioteca personal, sin cuenta invita a
  * crearla.
  */
+import IgnitMark from '../../../shared/ui/IgnitMark.astro';
+
 interface Props {
 	authenticated: boolean;
 }
@@ -18,7 +20,7 @@ const { authenticated } = Astro.props;
 	<div class="anim">
 		<div class="cierre-box">
 			<p class="num">VII · escritorio</p>
-			<span class="sello" aria-hidden="true">熒</span>
+			<span class="sello" aria-hidden="true"><IgnitMark size={20} /></span>
 			<h2>
 				Descargá una vez.<br /><span class="azu">Leé sin ruido.</span>
 			</h2>

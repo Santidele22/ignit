@@ -1,4 +1,5 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { IgnitMark } from '../../../shared/ui/IgnitMark';
 import { signOutCleanly } from '../../auth/api/authActions';
 import { subscribeInstallMode, triggerInstall, type InstallMode } from '../../pwa/installPrompt';
 import {
@@ -218,7 +219,7 @@ export default function SalaTopbar(props: SalaTopbarProps) {
 			<div class="top-inner">
 				<a class="brand" href="/">
 					<span class="sello" aria-hidden="true">
-						熒
+						<IgnitMark size={16} />
 					</span>
 					Ignit
 				</a>

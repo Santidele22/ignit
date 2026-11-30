@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "dev.ignit.app",
+    "sha256_cert_fingerprints": [
+      "56:11:3D:9D:BF:6B:34:A9:D3:2D:E6:25:F3:14:55:1D:39:70:E5:BF:A2:96:E1:C7:21:0D:75:46:F1:39:7C:F5"
+    ]
+  }
+}]

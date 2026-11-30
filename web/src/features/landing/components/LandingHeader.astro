@@ -20,6 +20,7 @@
  * seguir siendo legible en `original`.
  */
 import type { ServerSession } from '../../auth/api/serverSession';
+import IgnitMark from '../../../shared/ui/IgnitMark.astro';
 import PaletteToggle from '../../../shared/ui/PaletteToggle.astro';
 
 interface Props {
@@ -30,7 +31,7 @@ const { session } = Astro.props;
 ---
 
 <header class="marcas" aria-label="Principal">
-	<a class="marca-brand" href="#s1"><span class="sello" aria-hidden="true">熒</span>Ignit</a>
+	<a class="marca-brand" href="#s1"><span class="sello" aria-hidden="true"><IgnitMark size={16} /></span>Ignit</a>
 	<nav class="nav-links" id="landing-mobile-nav" aria-label="Secciones de la landing" data-open="false">
 		<a href="#s2">Catálogo</a>
 		<a href="#s3">Publicar</a>

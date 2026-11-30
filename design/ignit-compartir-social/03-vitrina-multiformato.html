@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ignit — 03 · Vitrina multiformato (Kit social en contexto)</title>
+<style>
+  :root {
+    --background: #f4efe4;
+    --foreground: #23201a;
+    --card: #fbf8f0;
+    --secondary: #ece5d4;
+    --muted: #ebe4d2;
+    --muted-foreground: #6f6657;
+    --accent: #e9e1cd;
+    --border: #ddd2bc;
+    --aka: #2f5aa8;
+    --aka-deep: #224485;
+    --aka-foreground: #f8fafc;
+    --ink-soft: #57503f;
+    --saved: #2b6a4b;
+    --radius: 0.375rem;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mincho: Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "palt" 1;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+  }
+
+  :focus-visible { outline: 2px solid var(--aka); outline-offset: 3px; }
+  ::selection { background: var(--aka); color: var(--aka-foreground); }
+
+  /* Header + Control ribbon */
+  .ribbon {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .ribbon-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .hanko {
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--aka);
+    color: var(--aka-foreground);
+    font-family: var(--font-mincho);
+    font-size: 15px;
+    box-shadow: 0 1px 0 0 rgb(0 0 0 / 0.15) inset;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .brand span {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    background: var(--background);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--aka);
+    color: var(--aka-foreground);
+    font-weight: 600;
+  }
+
+  .btn-pack {
+    border: 1px solid var(--foreground);
+    background: var(--foreground);
+    color: var(--background);
+    border-radius: var(--radius);
+    padding: 8px 15px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .btn-pack:hover {
+    background: var(--aka);
+    border-color: var(--aka);
+    color: var(--aka-foreground);
+  }
+
+  .prompt-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .prompt-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+
+  .prompt-input {
+    flex: 1;
+    min-width: 240px;
+    border: 1px solid var(--border);
+    background: var(--background);
+    color: var(--foreground);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+  }
+
+  .status-inline {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--saved);
+    min-height: 16px;
+  }
+
+  /* 3-Column Simultaneous Feed Gallery */
+  .gallery {
+    max-width: 1384px;
+    margin: 0 auto;
+    padding: 24px 28px 44px;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr 1fr;
+    gap: 22px;
+    align-items: start;
+  }
+
+  .col {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 4px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .col-head {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--secondary);
+  }
+
+  .col-head strong {
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted-foreground);
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+
+  .col-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Simulated Social Post Shell (X & Threads) */
+  .feed-post {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .post-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--foreground);
+    color: var(--background);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .user-meta {
+    display: flex;
+    flex-direction: column;
+    font-size: 12.5px;
+    line-height: 1.3;
+  }
+
+  .user-meta span {
+    color: var(--muted-foreground);
+    font-size: 11.5px;
+  }
+
+  .post-copy {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--foreground);
+  }
+
+  .post-link {
+    color: var(--aka);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .post-metrics {
+    display: flex;
+    gap: 18px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted-foreground);
+    padding-top: 2px;
+  }
+
+  /* Shared Exportable Card Styles (strictly synced palettes) */
+  .export-card {
+    border-radius: var(--radius);
+    border: 1px solid var(--c-border);
+    background: radial-gradient(circle at 80% 12%, var(--c-glow), transparent 60%), var(--c-bg);
+    color: var(--c-fg);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    position: relative;
+  }
+
+  [data-card-theme="noche-azul"] .export-card {
+    --c-bg: #060913;
+    --c-surface: #080c17;
+    --c-fg: #e6edf7;
+    --c-muted: #8296b8;
+    --c-border: #232941;
+    --c-aka: #5f86c9;
+    --c-aka-fg: #04050a;
+    --c-glow: rgba(95, 134, 201, 0.22);
+  }
+
+  [data-card-theme="papel"] .export-card {
+    --c-bg: #f4efe4;
+    --c-surface: #fbf8f0;
+    --c-fg: #23201a;
+    --c-muted: #6f6657;
+    --c-border: #ddd2bc;
+    --c-aka: #2f5aa8;
+    --c-aka-fg: #f8fafc;
+    --c-glow: rgba(47, 90, 168, 0.09);
+  }
+
+  [data-card-theme="tinta"] .export-card {
+    --c-bg: #14110d;
+    --c-surface: #1c1812;
+    --c-fg: #eae3d3;
+    --c-muted: #a29681;
+    --c-border: #322b20;
+    --c-aka: #5f86c9;
+    --c-aka-fg: #04050a;
+    --c-glow: rgba(95, 134, 201, 0.14);
+  }
+
+  .card-16-9 { aspect-ratio: 16 / 9; padding: 20px 22px 16px; }
+  .card-9-16 { width: 100%; max-width: 280px; margin: 0 auto; aspect-ratio: 9 / 16; padding: 20px 18px 18px; }
+  .card-1-1  { aspect-ratio: 1 / 1; padding: 22px 22px 18px; }
+
+  .ec-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--c-muted);
+    border-bottom: 1px solid var(--c-border);
+    padding-bottom: 9px;
+  }
+
+  .ec-quote {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 16px;
+    line-height: 1.48;
+    color: var(--c-fg);
+  }
+
+  .card-9-16 .ec-quote { font-size: 17px; line-height: 1.54; }
+  .card-1-1 .ec-quote { font-size: 17.5px; line-height: 1.5; }
+
+  .ec-book {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ec-book h3 {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 19px;
+    line-height: 1.25;
+    color: var(--c-fg);
+  }
+
+  .ec-book-sub {
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+
+  .ec-wire {
+    height: 4px;
+    background: var(--c-border);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .ec-wire-fill {
+    height: 100%;
+    width: 72%;
+    background: var(--c-aka);
+  }
+
+  .ec-stat {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--c-muted);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .ec-foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    border-top: 1px solid var(--c-border);
+    padding-top: 10px;
+  }
+
+  .ec-source strong {
+    display: block;
+    font-family: var(--font-mincho);
+    font-size: 12px;
+    color: var(--c-fg);
+  }
+
+  .ec-source span {
+    font-size: 10.5px;
+    color: var(--c-muted);
+  }
+
+  .ec-hanko {
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--c-aka);
+    color: var(--c-aka-fg);
+    font-family: var(--font-mincho);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  /* Story Chrome */
+  .story-bars {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+
+  .story-bars i {
+    height: 2px;
+    border-radius: 999px;
+    background: var(--c-border);
+    display: block;
+  }
+
+  .story-bars i.on { background: var(--c-aka); }
+
+  .story-sticker {
+    align-self: center;
+    margin-top: 10px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--c-aka);
+    letter-spacing: 0.04em;
+  }
+
+  .col-foot {
+    padding: 12px 18px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+  }
+
+  .btn-col {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: var(--background);
+    color: var(--foreground);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .btn-col.primary {
+    background: var(--aka);
+    border-color: var(--aka);
+    color: var(--aka-foreground);
+  }
+
+  .btn-col:hover { border-color: var(--aka); }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 1120px) {
+    .gallery { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 760px) {
+    .gallery { grid-template-columns: 1fr; padding: 16px; }
+    .ribbon { padding: 14px 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body data-card-theme="noche-azul">
+  <header class="ribbon">
+    <div class="ribbon-top">
+      <div class="brand">
+        <span class="hanko" aria-hidden="true">熒</span>
+        <div>
+          <h1>Vitrina multiformato · Kit social</h1>
+          <span>Dirección 03 · Vista simultánea en X, IG Stories y Threads</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Tipo de contenido">
+          <button type="button" data-mode="cita" aria-pressed="true">Cita de Vigilia</button>
+          <button type="button" data-mode="libro" aria-pressed="false">Libro y avance</button>
+        </div>
+
+        <div class="seg" role="group" aria-label="Paleta de tarjetas">
+          <button type="button" data-theme="noche-azul" aria-pressed="true">Noche Azul</button>
+          <button type="button" data-theme="papel" aria-pressed="false">Papel</button>
+          <button type="button" data-theme="tinta" aria-pressed="false">Tinta</button>
+        </div>
+
+        <button type="button" class="btn-pack" id="btn-all">Descargar kit (3 PNG)</button>
+      </div>
+    </div>
+
+    <div class="prompt-bar">
+      <label class="prompt-label" for="hook-input">Disparador de charla</label>
+      <input class="prompt-input" id="hook-input" type="text" value="¿Qué libro técnico o de ficción te hizo subrayar casi todas las páginas?">
+      <span class="status-inline" id="status" role="status" aria-live="polite"></span>
+    </div>
+  </header>
+
+  <main class="gallery" aria-label="Vista previa simultánea por red social">
+    <!-- Col 1: X / Twitter -->
+    <section class="col" aria-label="Vista previa para X / Twitter">
+      <div class="col-head">
+        <strong>X / Twitter</strong>
+        <span class="badge">16:9 · 1600×900</span>
+      </div>
+      <div class="col-body">
+        <div class="feed-post">
+          <div class="post-user">
+            <span class="avatar" aria-hidden="true">SD</span>
+            <div class="user-meta">
+              <strong>Santi · leyendo en Ignit</strong>
+              <span>@santidele · ahora</span>
+            </div>
+          </div>
+          <p class="post-copy">
+            <span class="hook-mirror">¿Qué libro técnico o de ficción te hizo subrayar casi todas las páginas?</span>
+            <br><span class="post-link">ignit.ar/l/ddia-cap5</span>
+          </p>
+
+          <article class="export-card card-16-9">
+            <div class="ec-top">
+              <span class="kicker-mirror">Cita de Vigilia</span>
+              <span>Cap. 5 · Replicación</span>
+            </div>
+            <div class="mode-cita">
+              <blockquote class="ec-quote">
+                “El problema real no es que los nodos fallen, sino que fallen parcialmente mientras el resto del sistema sigue respondiendo.”
+              </blockquote>
+            </div>
+            <div class="mode-libro hidden ec-book">
+              <h3>Designing Data-Intensive Applications</h3>
+              <span class="ec-book-sub">Martin Kleppmann · Lectura técnica</span>
+              <div class="ec-wire"><div class="ec-wire-fill"></div></div>
+              <div class="ec-stat"><span>Avance actual</span><span>72% · Cap. 5 de 12</span></div>
+            </div>
+            <div class="ec-foot">
+              <div class="ec-source">
+                <strong>Designing Data-Intensive Applications</strong>
+                <span>Martin Kleppmann · ignit.ar</span>
+              </div>
+              <span class="ec-hanko" aria-hidden="true">熒</span>
+            </div>
+          </article>
+
+          <div class="post-metrics" aria-hidden="true">
+            <span>💬 12 respuestas</span>
+            <span>↻ 8 reposts</span>
+            <span>♡ 47</span>
+          </div>
+        </div>
+      </div>
+      <div class="col-foot">
+        <button type="button" class="btn-col primary" data-act="Post preparado para X (16:9 + texto)">Publicar en X</button>
+        <button type="button" class="btn-col" data-act="PNG 16:9 descargado">PNG 16:9</button>
+      </div>
+    </section>
+
+    <!-- Col 2: Instagram Story -->
+    <section class="col" aria-label="Vista previa para Instagram Story">
+      <div class="col-head">
+        <strong>Instagram Story</strong>
+        <span class="badge">9:16 · 1080×1920</span>
+      </div>
+      <div class="col-body">
+        <article class="export-card card-9-16">
+          <div>
+            <div class="story-bars" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+            <div class="ec-top">
+              <span class="kicker-mirror">Cita de Vigilia</span>
+              <span>p. 178</span>
+            </div>
+          </div>
+
+          <div class="mode-cita" style="padding:14px 0">
+            <blockquote class="ec-quote">
+              “El problema real no es que los nodos fallen, sino que fallen parcialmente mientras el resto del sistema sigue respondiendo.”
+            </blockquote>
+          </div>
+
+          <div class="mode-libro hidden ec-book" style="padding:14px 0">
+            <h3>Designing Data-Intensive Applications</h3>
+            <span class="ec-book-sub">Martin Kleppmann</span>
+            <div class="ec-wire"><div class="ec-wire-fill"></div></div>
+            <div class="ec-stat"><span>72% leído</span><span>38 min hoy</span></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <span class="story-sticker">🔗 Leer en ignit.ar →</span>
+            <div class="ec-foot">
+              <div class="ec-source">
+                <strong>DDIA · Cap. 5</strong>
+                <span>Martin Kleppmann</span>
+              </div>
+              <span class="ec-hanko" aria-hidden="true">熒</span>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div class="col-foot">
+        <button type="button" class="btn-col primary" data-act="PNG 9:16 listo para Instagram Stories">Descargar Story</button>
+        <button type="button" class="btn-col" data-act="Link copiado para sticker de IG">Copiar link</button>
+      </div>
+    </section>
+
+    <!-- Col 3: Threads / Feed -->
+    <section class="col" aria-label="Vista previa para Threads">
+      <div class="col-head">
+        <strong>Threads / Feed</strong>
+        <span class="badge">1:1 · 1080×1080</span>
+      </div>
+      <div class="col-body">
+        <div class="feed-post">
+          <div class="post-user">
+            <span class="avatar" aria-hidden="true">SD</span>
+            <div class="user-meta">
+              <strong>santidele</strong>
+              <span>hace 1 min · Hilo de lectura</span>
+            </div>
+          </div>
+          <p class="post-copy">
+            <span class="hook-mirror">¿Qué libro técnico o de ficción te hizo subrayar casi todas las páginas?</span>
+          </p>
+
+          <article class="export-card card-1-1">
+            <div class="ec-top">
+              <span class="kicker-mirror">Cita de Vigilia</span>
+              <span>Cap. 5 · p. 178</span>
+            </div>
+            <div class="mode-cita">
+              <blockquote class="ec-quote">
+                “El problema real no es que los nodos fallen, sino que fallen parcialmente mientras el resto del sistema sigue respondiendo.”
+              </blockquote>
+            </div>
+            <div class="mode-libro hidden ec-book">
+              <h3>Designing Data-Intensive Applications</h3>
+              <span class="ec-book-sub">Martin Kleppmann · Sistemas distribuidos</span>
+              <div class="ec-wire"><div class="ec-wire-fill"></div></div>
+              <div class="ec-stat"><span>Avance en Vigilia</span><span>72% · 412 / 572 pág.</span></div>
+            </div>
+            <div class="ec-foot">
+              <div class="ec-source">
+                <strong>Designing Data-Intensive Applications</strong>
+                <span>ignit.ar/l/ddia-cap5</span>
+              </div>
+              <span class="ec-hanko" aria-hidden="true">熒</span>
+            </div>
+          </article>
+
+          <div class="post-metrics" aria-hidden="true">
+            <span>♡ 31</span>
+            <span>💬 9 respuestas</span>
+            <span>↻ 4</span>
+          </div>
+        </div>
+      </div>
+      <div class="col-foot">
+        <button type="button" class="btn-col primary" data-act="Texto y tarjeta 1:1 listos para Threads">Copiar p/ Threads</button>
+        <button type="button" class="btn-col" data-act="PNG 1:1 descargado">PNG 1:1</button>
+      </div>
+    </section>
+  </main>
+
+<script>
+  const statusEl = document.getElementById('status');
+  const hookInput = document.getElementById('hook-input');
+
+  function setStatus(msg) {
+    statusEl.textContent = msg;
+  }
+
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.mode;
+      document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      document.querySelectorAll('.mode-cita').forEach(el => el.classList.toggle('hidden', m !== 'cita'));
+      document.querySelectorAll('.mode-libro').forEach(el => el.classList.toggle('hidden', m !== 'libro'));
+      document.querySelectorAll('.kicker-mirror').forEach(el => {
+        el.textContent = m === 'cita' ? 'Cita de Vigilia' : 'Lectura en curso';
+      });
+    });
+  });
+
+  document.querySelectorAll('[data-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      document.body.dataset.cardTheme = btn.dataset.theme;
+    });
+  });
+
+  hookInput.addEventListener('input', () => {
+    const val = hookInput.value.trim() || 'Compartiendo una lectura desde Ignit.';
+    document.querySelectorAll('.hook-mirror').forEach(el => { el.textContent = val; });
+  });
+
+  document.getElementById('btn-all').addEventListener('click', () => {
+    setStatus(`Kit completo (16:9, 9:16, 1:1) en paleta ${document.body.dataset.cardTheme} listo.`);
+  });
+
+  document.querySelectorAll('[data-act]').forEach(btn => {
+    btn.addEventListener('click', () => setStatus(btn.dataset.act));
+  });
+</script>
+</body>
+</html>

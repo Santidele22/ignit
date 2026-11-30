@@ -4,6 +4,7 @@ import '../../features/book/reader/reader-chrome.css';
 import '../../features/book/reader/reader-stage.css';
 import '../../features/book/reader/reader-panels.css';
 import '../../features/book/reader/reader-vigilia.css';
+import '../../features/book/reader/reader-share.css';
 import { Font } from 'astro:assets';
 import { SITE_NAME } from '../../app/config/site';
 import { getServerSession } from '../../features/auth/api/serverSession';
@@ -18,6 +19,7 @@ import ReaderAtmosphere from '../../features/book/reader/ReaderAtmosphere.astro'
 import ReaderDecks from '../../features/book/reader/ReaderDecks.astro';
 import ReaderFooter from '../../features/book/reader/ReaderFooter.astro';
 import ReaderMargins from '../../features/book/reader/ReaderMargins.astro';
+import ReaderShareDrawer from '../../features/book/reader/ReaderShareDrawer.astro';
 import ReaderStage from '../../features/book/reader/ReaderStage.astro';
 import ReaderTopbar from '../../features/book/reader/ReaderTopbar.astro';
 import ReaderVigiliaOverlays from '../../features/book/reader/ReaderVigiliaOverlays.astro';
@@ -204,6 +206,13 @@ const pageDescription = book
 	<ReaderMargins words={initialWords} />
 
 	<ReaderDecks />
+
+	<ReaderShareDrawer
+		title={book?.title ?? null}
+		author={book?.author ?? null}
+		initialPage={initialPage}
+		initialPct={initialPct}
+	/>
 
 	<ReaderVigiliaOverlays backHref={backHref} backLabel={footerBackLabel} />
 

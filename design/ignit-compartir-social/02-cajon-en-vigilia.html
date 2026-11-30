@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="es" data-palette="noche-azul">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ignit — 02 · Cajón en Vigilia (Compartir sin salir de la lectura)</title>
+<style>
+  :root {
+    --w-bg: #060913;
+    --w-panel: #060810;
+    --w-panel-2: #080c17;
+    --w-muted: #0b1020;
+    --w-accent: #10172b;
+    --w-border: #232941;
+    --w-border-hover: #344064;
+    --w-foreground: #e6edf7;
+    --w-body: #b9c6dd;
+    --w-faint: #8296b8;
+    --w-ghost: #67779a;
+    --aka: #5f86c9;
+    --aka-deep: #43649e;
+    --aka-foreground: #04050a;
+    --bronce: #9fc0ee;
+    --saved: #8fd0b4;
+    --glow: rgba(95, 134, 201, 0.15);
+    --radius: 0.375rem;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mincho: Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--w-bg);
+    color: var(--w-body);
+    font-family: var(--font-sans);
+    font-feature-settings: "palt" 1;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0.5;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--bronce);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--aka);
+    color: var(--aka-foreground);
+  }
+
+  /* Ambient lamp */
+  .glow {
+    position: fixed;
+    top: -200px;
+    left: 34%;
+    transform: translateX(-50%);
+    width: 780px;
+    height: 640px;
+    pointer-events: none;
+    z-index: 0;
+    background: radial-gradient(circle, var(--glow) 0%, transparent 66%);
+    animation: breathe 9s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 0.85; }
+    50% { opacity: 1; }
+  }
+
+  /* Top wire */
+  .top-wire {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: rgba(35, 41, 65, 0.5);
+    z-index: 30;
+  }
+
+  .top-wire-fill {
+    height: 100%;
+    width: 54%;
+    background: linear-gradient(90deg, var(--aka), var(--bronce));
+  }
+
+  /* Layout: Reader + docked right drawer */
+  .shell {
+    position: relative;
+    z-index: 2;
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 440px;
+  }
+
+  /* Left: Vigilia reader */
+  .reader-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    position: relative;
+  }
+
+  .reader-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 32px;
+    border-bottom: 1px solid rgba(35, 41, 65, 0.7);
+    background: rgba(6, 9, 19, 0.9);
+  }
+
+  .reader-crumb {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--w-faint);
+  }
+
+  .hanko-sm {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--aka);
+    color: var(--aka-foreground);
+    font-family: var(--font-mincho);
+    font-size: 12px;
+  }
+
+  .reader-meta-right {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--w-ghost);
+    display: flex;
+    gap: 14px;
+  }
+
+  .page-scroll {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    padding: 46px 40px 64px;
+  }
+
+  .page-col {
+    width: 100%;
+    max-width: 610px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .chapter-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--w-faint);
+  }
+
+  .chapter-title {
+    margin: -10px 0 8px;
+    font-family: var(--font-mincho);
+    font-size: 30px;
+    font-weight: 400;
+    color: var(--w-foreground);
+  }
+
+  .prose {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 19px;
+    line-height: 1.85;
+    color: var(--w-body);
+  }
+
+  .prose-dim {
+    opacity: 0.56;
+  }
+
+  .passage-wrap {
+    position: relative;
+  }
+
+  .passage-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    padding: 10px 14px;
+    margin: 0 -14px;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--w-body);
+    font-family: var(--font-mincho);
+    font-size: 19px;
+    line-height: 1.85;
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease;
+    border-left: 2px solid transparent;
+  }
+
+  .passage-btn:hover {
+    background: rgba(95, 134, 201, 0.08);
+    border-left-color: var(--w-border-hover);
+  }
+
+  .passage-btn[aria-current="true"] {
+    background: rgba(95, 134, 201, 0.14);
+    border-left-color: var(--bronce);
+    color: var(--w-foreground);
+  }
+
+  /* Floating selection pill */
+  .sel-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--radius);
+    background: var(--w-panel-2);
+    border: 1px solid var(--w-border-hover);
+    box-shadow: 0 12px 28px rgba(4, 5, 10, 0.65);
+    margin-bottom: 10px;
+  }
+
+  .sel-pill span {
+    padding: 5px 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--w-faint);
+    border-radius: 3px;
+  }
+
+  .sel-pill span.active {
+    background: var(--aka);
+    color: var(--aka-foreground);
+    font-weight: 600;
+  }
+
+  .hint-bar {
+    margin-top: 12px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(35, 41, 65, 0.6);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--w-ghost);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Right: Slide-over Share Drawer */
+  .drawer {
+    background: var(--w-panel);
+    border-left: 1px solid var(--w-border);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    position: sticky;
+    top: 0;
+  }
+
+  .drawer-head {
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--w-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .drawer-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .drawer-title strong {
+    font-size: 14px;
+    color: var(--w-foreground);
+    font-weight: 600;
+  }
+
+  .drawer-title span {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--w-faint);
+  }
+
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--w-border);
+    background: var(--w-panel-2);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--w-faint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 8px 10px;
+    cursor: pointer;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--aka);
+    color: var(--aka-foreground);
+    font-weight: 600;
+  }
+
+  /* Compact preview well */
+  .preview-well {
+    background: var(--w-muted);
+    border: 1px solid var(--w-border);
+    border-radius: calc(var(--radius) + 2px);
+    padding: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 270px;
+  }
+
+  .mini-card {
+    border-radius: var(--radius);
+    padding: 18px 18px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    transition: width 200ms ease, background 180ms ease;
+    border: 1px solid var(--c-border);
+    background: var(--c-bg);
+    color: var(--c-fg);
+  }
+
+  .mini-card[data-ratio="9:16"] { width: 178px; aspect-ratio: 9 / 16; padding: 18px 14px 14px; }
+  .mini-card[data-ratio="1:1"]  { width: 252px; aspect-ratio: 1 / 1; }
+  .mini-card[data-ratio="16:9"] { width: 100%; aspect-ratio: 16 / 9; }
+
+  .mini-card[data-theme="noche-azul"] {
+    --c-bg: #060913; --c-fg: #e6edf7; --c-muted: #8296b8; --c-border: #232941; --c-aka: #5f86c9; --c-aka-fg: #04050a;
+  }
+  .mini-card[data-theme="papel"] {
+    --c-bg: #f4efe4; --c-fg: #23201a; --c-muted: #6f6657; --c-border: #ddd2bc; --c-aka: #2f5aa8; --c-aka-fg: #f8fafc;
+  }
+  .mini-card[data-theme="tinta"] {
+    --c-bg: #14110d; --c-fg: #eae3d3; --c-muted: #a29681; --c-border: #322b20; --c-aka: #5f86c9; --c-aka-fg: #04050a;
+  }
+
+  .mc-top {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--c-muted);
+  }
+
+  .mc-quote {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--c-fg);
+  }
+
+  .mini-card[data-ratio="9:16"] .mc-quote { font-size: 12px; }
+
+  .mc-note {
+    margin: 6px 0 0;
+    padding-left: 8px;
+    border-left: 2px solid var(--c-aka);
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--c-muted);
+  }
+
+  .mc-book {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mc-book h3 {
+    margin: 0;
+    font-family: var(--font-mincho);
+    font-size: 17px;
+    color: var(--c-fg);
+  }
+
+  .mc-wire {
+    height: 3px;
+    background: var(--c-border);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .mc-wire-fill {
+    height: 100%;
+    width: 54%;
+    background: var(--c-aka);
+  }
+
+  .mc-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--c-border);
+    padding-top: 9px;
+    font-size: 10px;
+    color: var(--c-muted);
+  }
+
+  .mc-foot strong {
+    font-family: var(--font-mincho);
+    color: var(--c-fg);
+    display: block;
+    font-size: 11px;
+  }
+
+  .mc-hanko {
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--c-aka);
+    color: var(--c-aka-fg);
+    font-family: var(--font-mincho);
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+
+  .hidden { display: none !important; }
+
+  /* Controls */
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ctrl-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--w-faint);
+  }
+
+  .pill-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .pill-btn {
+    border: 1px solid var(--w-border);
+    background: var(--w-panel-2);
+    color: var(--w-body);
+    border-radius: var(--radius);
+    padding: 8px 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+  }
+
+  .pill-btn[aria-pressed="true"] {
+    border-color: var(--bronce);
+    background: var(--w-accent);
+    color: var(--w-foreground);
+  }
+
+  .dot-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .theme-dot {
+    border: 1px solid var(--w-border);
+    background: var(--w-panel-2);
+    color: var(--w-body);
+    border-radius: 999px;
+    padding: 5px 10px 5px 7px;
+    font-size: 11px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .theme-dot i {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    display: inline-block;
+    border: 1px solid var(--w-border-hover);
+  }
+
+  .theme-dot[aria-pressed="true"] {
+    border-color: var(--bronce);
+    color: var(--w-foreground);
+  }
+
+  .note-input {
+    width: 100%;
+    border: 1px solid var(--w-border);
+    background: var(--w-panel-2);
+    color: var(--w-foreground);
+    border-radius: var(--radius);
+    padding: 9px 11px;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+  }
+
+  .note-input::placeholder {
+    color: var(--w-ghost);
+  }
+
+  /* Drawer footer */
+  .drawer-foot {
+    padding: 14px 22px 18px;
+    border-top: 1px solid var(--w-border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .btn-main {
+    width: 100%;
+    border: 0;
+    background: var(--aka);
+    color: var(--aka-foreground);
+    border-radius: var(--radius);
+    padding: 11px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-main:hover {
+    background: var(--bronce);
+  }
+
+  .net-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .btn-sub {
+    border: 1px solid var(--w-border);
+    background: var(--w-panel-2);
+    color: var(--w-body);
+    border-radius: var(--radius);
+    padding: 8px 6px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .btn-sub:hover {
+    border-color: var(--aka);
+    color: var(--w-foreground);
+  }
+
+  .toast {
+    min-height: 16px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--saved);
+  }
+
+  @media (max-width: 980px) {
+    .shell { grid-template-columns: 1fr; }
+    .drawer { height: auto; position: static; border-left: 0; border-top: 1px solid var(--w-border); }
+    .page-scroll { padding: 28px 20px 36px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, .glow { animation: none !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="top-wire" aria-hidden="true"><div class="top-wire-fill"></div></div>
+
+  <div class="shell">
+    <main class="reader-pane" aria-label="Lector Vigilia">
+      <header class="reader-bar">
+        <div class="reader-crumb">
+          <span class="hanko-sm" aria-hidden="true">熒</span>
+          <span>El Aleph · Jorge Luis Borges</span>
+        </div>
+        <div class="reader-meta-right">
+          <span>54% leído</span>
+          <span>Noche Azul</span>
+        </div>
+      </header>
+
+      <div class="page-scroll">
+        <article class="page-col">
+          <span class="chapter-label">Capítulo IX · Página 109</span>
+          <h1 class="chapter-title">El Aleph</h1>
+
+          <p class="prose prose-dim">
+            Arribo, ahora, al inefable centro de mi relato; empieza, aquí, mi desesperación de escritor. Todo lenguaje es un alfabeto de símbolos cuyo ejercicio presupone un pasado que los interlocutores comparten.
+          </p>
+
+          <div class="passage-wrap">
+            <div class="sel-pill" aria-label="Acciones sobre la selección">
+              <span>Subrayar</span>
+              <span>Nota</span>
+              <span class="active">Compartir cita</span>
+            </div>
+            <button type="button" class="passage-btn" data-quote="0" aria-current="true">
+              Lo que vieron mis ojos fue simultáneo: lo que transcribiré, sucesivo, porque el lenguaje lo es. Algo, sin embargo, recogeré.
+            </button>
+          </div>
+
+          <button type="button" class="passage-btn" data-quote="1" aria-current="false">
+            Vi el populoso mar, vi el alba y la tarde, vi las muchedumbres de América, vi una plateada telaraña en el centro de una negra pirámide.
+          </button>
+
+          <p class="prose prose-dim">
+            En la parte inferior del escalón, hacia la derecha, vi una pequeña esfera tornasolada, de casi intolerable fulgor.
+          </p>
+
+          <div class="hint-bar">
+            <span>Tocá cualquiera de los dos pasajes para actualizar la tarjeta</span>
+            <span>Dirección 02 · Sin salir de Vigilia</span>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <aside class="drawer" aria-label="Cajón para compartir en redes">
+      <div class="drawer-head">
+        <div class="drawer-title">
+          <strong>Compartir desde Vigilia</strong>
+          <span>Cero desvío · Listo en 2 toques</span>
+        </div>
+      </div>
+
+      <div class="drawer-body">
+        <div class="seg" role="group" aria-label="Modo de tarjeta">
+          <button type="button" data-mode="cita" aria-pressed="true">Cita seleccionada</button>
+          <button type="button" data-mode="libro" aria-pressed="false">Mi avance (54%)</button>
+        </div>
+
+        <div class="preview-well">
+          <div class="mini-card" id="mini-card" data-ratio="9:16" data-theme="noche-azul">
+            <div class="mc-top">
+              <span id="mc-kicker">Cita · Vigilia</span>
+              <span>p. 109</span>
+            </div>
+
+            <div id="mc-cita">
+              <blockquote class="mc-quote" id="mc-quote-text">
+                “Lo que vieron mis ojos fue simultáneo: lo que transcribiré, sucesivo, porque el lenguaje lo es.”
+              </blockquote>
+              <p class="mc-note" id="mc-note-out">Leyendo de madrugada con la lámpara en Noche Azul.</p>
+            </div>
+
+            <div id="mc-libro" class="mc-book hidden">
+              <h3>El Aleph</h3>
+              <span style="font-size:11px;color:var(--c-muted)">Jorge Luis Borges · Cap. IX</span>
+              <div class="mc-wire"><div class="mc-wire-fill"></div></div>
+              <span style="font-family:var(--font-mono);font-size:10px;color:var(--c-muted)">54% · 109 / 202 pág.</span>
+              <p class="mc-note" id="mc-note-book">Leyendo de madrugada con la lámpara en Noche Azul.</p>
+            </div>
+
+            <div class="mc-foot">
+              <div>
+                <strong>El Aleph</strong>
+                <span>ignit.ar/l/el-aleph</span>
+              </div>
+              <span class="mc-hanko" aria-hidden="true">熒</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pill-row" role="group" aria-label="Formato social">
+          <button type="button" class="pill-btn" data-ratio="9:16" aria-pressed="true">IG Story 9:16</button>
+          <button type="button" class="pill-btn" data-ratio="16:9" aria-pressed="false">X 16:9</button>
+          <button type="button" class="pill-btn" data-ratio="1:1" aria-pressed="false">Threads 1:1</button>
+        </div>
+
+        <div class="ctrl-row">
+          <span class="ctrl-label">Paleta</span>
+          <div class="dot-row" role="group" aria-label="Paleta de tarjeta">
+            <button type="button" class="theme-dot" data-theme="noche-azul" aria-pressed="true">
+              <i style="background:#060913"></i>Noche
+            </button>
+            <button type="button" class="theme-dot" data-theme="papel" aria-pressed="false">
+              <i style="background:#f4efe4"></i>Papel
+            </button>
+            <button type="button" class="theme-dot" data-theme="tinta" aria-pressed="false">
+              <i style="background:#14110d"></i>Tinta
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="ctrl-label" for="note-in" style="display:block;margin-bottom:6px">Tu línea para abrir conversación (opcional)</label>
+          <input class="note-input" id="note-in" type="text" value="Leyendo de madrugada con la lámpara en Noche Azul." maxlength="110" placeholder="Agregá una impresión breve...">
+        </div>
+      </div>
+
+      <div class="drawer-foot">
+        <button type="button" class="btn-main" id="btn-export">Descargar imagen para IG Story</button>
+        <div class="net-grid">
+          <button type="button" class="btn-sub" data-share="X">Postear en X</button>
+          <button type="button" class="btn-sub" data-share="Threads">Threads</button>
+          <button type="button" class="btn-sub" data-share="Link">Copiar link</button>
+        </div>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+  const quotes = [
+    '“Lo que vieron mis ojos fue simultáneo: lo que transcribiré, sucesivo, porque el lenguaje lo es.”',
+    '“Vi el populoso mar, vi el alba y la tarde, vi las muchedumbres de América, vi una plateada telaraña en el centro de una negra pirámide.”'
+  ];
+
+  const miniCard = document.getElementById('mini-card');
+  const mcQuote = document.getElementById('mc-quote-text');
+  const mcCita = document.getElementById('mc-cita');
+  const mcLibro = document.getElementById('mc-libro');
+  const mcKicker = document.getElementById('mc-kicker');
+  const mcNoteOut = document.getElementById('mc-note-out');
+  const mcNoteBook = document.getElementById('mc-note-book');
+  const noteIn = document.getElementById('note-in');
+  const btnExport = document.getElementById('btn-export');
+  const toast = document.getElementById('toast');
+
+  const ratioLabels = { '9:16': 'IG Story', '16:9': 'X / Twitter', '1:1': 'Threads / Feed' };
+
+  document.querySelectorAll('[data-quote]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-quote]').forEach(b => b.setAttribute('aria-current', String(b === btn)));
+      mcQuote.textContent = quotes[Number(btn.dataset.quote)];
+      toast.textContent = 'Pasaje actualizado en la tarjeta.';
+    });
+  });
+
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.mode;
+      document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      mcCita.classList.toggle('hidden', m !== 'cita');
+      mcLibro.classList.toggle('hidden', m !== 'libro');
+      mcKicker.textContent = m === 'cita' ? 'Cita · Vigilia' : 'Avance · Vigilia';
+    });
+  });
+
+  document.querySelectorAll('[data-ratio]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const r = btn.dataset.ratio;
+      document.querySelectorAll('[data-ratio]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      miniCard.dataset.ratio = r;
+      btnExport.textContent = `Descargar imagen para ${ratioLabels[r]}`;
+    });
+  });
+
+  document.querySelectorAll('[data-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      miniCard.dataset.theme = btn.dataset.theme;
+    });
+  });
+
+  noteIn.addEventListener('input', () => {
+    const val = noteIn.value.trim();
+    mcNoteOut.textContent = val;
+    mcNoteBook.textContent = val;
+    mcNoteOut.classList.toggle('hidden', !val);
+    mcNoteBook.classList.toggle('hidden', !val);
+  });
+
+  btnExport.addEventListener('click', () => {
+    toast.textContent = `PNG ${miniCard.dataset.ratio} generado sin perder tu lugar en la página 109.`;
+  });
+
+  document.querySelectorAll('[data-share]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      toast.textContent = `Listo para compartir en ${btn.dataset.share} (con link a ignit.ar/l/el-aleph).`;
+    });
+  });
+</script>
+</body>
+</html>
