@@ -1,22 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getJson } from '../../../shared/api/http';
+import { ApiHttpError, getJson } from '../../../shared/api/http';
 import {
 	getJson as authorizedGetJson,
 	putJson as authorizedPutJson,
 } from '../../../shared/api/authorizedHttp';
 import {
 	fetchBookById,
+	fetchBookByIdStatus,
 	fetchBookClientReading,
 	fetchBookReading,
 	fetchBookReadingState,
 	fetchBooks,
 	fetchBooksPage,
 	fetchDemoFeaturedBookId,
+	fetchDemoFeaturedBookIdStatus,
 	saveBookReadingState,
 } from './books';
 import { fetchMyBooks } from './books-admin';
 
-vi.mock('../../../shared/api/http', () => ({ getJson: vi.fn(), putJson: vi.fn() }));
+vi.mock('../../../shared/api/http', async () => {
+	const actual = await vi.importActual<typeof import('../../../shared/api/http')>('../../../shared/api/http');
+	return { ApiHttpError: actual.ApiHttpError, getJson: vi.fn(), putJson: vi.fn() };
+});
 vi.mock('../../../shared/api/authorizedHttp', () => ({
 	getJson: vi.fn(),
 	putJson: vi.fn(),
@@ -124,6 +129,30 @@ describe('multi-user Vigilia reader API helpers', () => {
 		await expect(fetchDemoFeaturedBookId(undefined)).resolves.toBeNull();
 	});
 
+	it('fetchDemoFeaturedBookIdStatus distinguishes empty shelf from backend outage', async () => {
+		getJsonMock.mockResolvedValueOnce({ id: 12 });
+		await expect(fetchDemoFeaturedBookIdStatus('https://example.test')).resolves.toEqual({
+			status: 'ok',
+			id: 12,
+		});
+
+		getJsonMock.mockResolvedValueOnce({ id: null });
+		await expect(fetchDemoFeaturedBookIdStatus('https://example.test')).resolves.toEqual({
+			status: 'ok',
+			id: null,
+		});
+
+		getJsonMock.mockRejectedValueOnce(new ApiHttpError('No se pudo conectar', null));
+		await expect(fetchDemoFeaturedBookIdStatus('https://example.test')).resolves.toEqual({
+			status: 'unavailable',
+		});
+
+		getJsonMock.mockRejectedValueOnce(new ApiHttpError('Bad Gateway', 502));
+		await expect(fetchDemoFeaturedBookIdStatus('https://example.test')).resolves.toEqual({
+			status: 'unavailable',
+		});
+	});
+
 	it('fetchBookById forwards auth options and preserves owner private books', async () => {
 		getJsonMock.mockResolvedValueOnce(row({ id: 8, published: false, isOwner: true, filePath: 'b.pdf' }));
 		const book = await fetchBookById(8, {
@@ -139,6 +168,21 @@ describe('multi-user Vigilia reader API helpers', () => {
 		expect(book?.published).toBe(false);
 		expect(book?.isOwner).toBe(true);
 		expect(book?.hasFile).toBe(true);
+	});
+
+	it('fetchBookByIdStatus distinguishes 404 not_found from timeout/5xx unavailable', async () => {
+		getJsonMock.mockRejectedValueOnce(new ApiHttpError('Book not found', 404));
+		await expect(fetchBookByIdStatus(999)).resolves.toEqual({ status: 'not_found' });
+
+		getJsonMock.mockRejectedValueOnce(new ApiHttpError('No se pudo conectar', null));
+		await expect(fetchBookByIdStatus(8)).resolves.toEqual({ status: 'unavailable' });
+
+		getJsonMock.mockRejectedValueOnce(new ApiHttpError('Bad Gateway', 502));
+		await expect(fetchBookByIdStatus(8)).resolves.toEqual({ status: 'unavailable' });
+
+		getJsonMock.mockResolvedValueOnce(row({ id: 8 }));
+		const ok = await fetchBookByIdStatus(8);
+		expect(ok.status).toBe('ok');
 	});
 
 	it('fetchBookClientReading uses authorizedGetJson when canSync=true and plain getJson when canSync=false', async () => {

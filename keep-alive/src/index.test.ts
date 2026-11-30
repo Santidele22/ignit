@@ -5,8 +5,12 @@ import {
 	DEFAULT_TIMEOUT_MS,
 	HEALTH_PATH,
 	KEEP_ALIVE_CRONS,
+	NEON_KEEP_ALIVE_CRON,
+	RENDER_KEEP_ALIVE_CRON,
+	RENDER_PING_PATH,
 	healthUrl,
 	ping,
+	resolvePingPath,
 } from './ping';
 
 function stripJsonComments(input: string): string {
@@ -130,8 +134,13 @@ describe('ping', () => {
 });
 
 describe('KEEP_ALIVE_CRONS & wrangler.jsonc parity', () => {
-	it('covers the 12h ART waking window (10:00-21:59 ART = 13:00-00:59 UTC) every 4 minutes', () => {
-		expect(KEEP_ALIVE_CRONS).toEqual(['*/4 13-23 * * *', '*/4 0 * * *']);
+	it('covers Render 08:00-02:00 ART (/session-mode) and Neon 12:00-00:00 ART (/health) every 4 minutes', () => {
+		expect(RENDER_KEEP_ALIVE_CRON).toBe('*/4 11-23,0-4 * * *');
+		expect(NEON_KEEP_ALIVE_CRON).toBe('*/4 15-23,0-2 * * *');
+		expect(KEEP_ALIVE_CRONS).toEqual([RENDER_KEEP_ALIVE_CRON, NEON_KEEP_ALIVE_CRON]);
+		expect(resolvePingPath(RENDER_KEEP_ALIVE_CRON)).toBe(RENDER_PING_PATH);
+		expect(resolvePingPath(NEON_KEEP_ALIVE_CRON)).toBe(HEALTH_PATH);
+		expect(resolvePingPath(undefined)).toBe(HEALTH_PATH);
 		for (const expr of KEEP_ALIVE_CRONS) {
 			expect(expr.startsWith('*/4 ')).toBe(true);
 		}
@@ -146,7 +155,40 @@ describe('KEEP_ALIVE_CRONS & wrangler.jsonc parity', () => {
 });
 
 describe('scheduled worker handler', () => {
-	it('registers ping(env.BACKEND_URL) via ctx.waitUntil', async () => {
+	it('pings /session-mode on RENDER_KEEP_ALIVE_CRON via ctx.waitUntil', async () => {
+		const fetchSpy = vi.fn(
+			async (_input: RequestInfo | URL, _init?: RequestInit) =>
+				new Response('{"mode":"neon"}', { status: 200 }),
+		);
+		vi.stubGlobal('fetch', fetchSpy);
+
+		try {
+			const tasks: Promise<unknown>[] = [];
+			const ctx = {
+				waitUntil: (promise: Promise<unknown>) => {
+					tasks.push(promise);
+				},
+			} as unknown as ExecutionContext;
+
+			await worker.scheduled(
+				{ cron: RENDER_KEEP_ALIVE_CRON, scheduledTime: Date.now() } as ScheduledController,
+				{ BACKEND_URL: 'https://ignit-api-ohm4.onrender.com' },
+				ctx,
+			);
+
+			expect(tasks).toHaveLength(1);
+			await Promise.all(tasks);
+
+			expect(fetchSpy).toHaveBeenCalledTimes(1);
+			expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+				'https://ignit-api-ohm4.onrender.com/session-mode',
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('pings /health on NEON_KEEP_ALIVE_CRON via ctx.waitUntil', async () => {
 		const fetchSpy = vi.fn(
 			async (_input: RequestInfo | URL, _init?: RequestInit) =>
 				new Response('{"status":"ok","db":"ok"}', { status: 200 }),
@@ -162,7 +204,7 @@ describe('scheduled worker handler', () => {
 			} as unknown as ExecutionContext;
 
 			await worker.scheduled(
-				{ cron: KEEP_ALIVE_CRONS[0], scheduledTime: Date.now() } as ScheduledController,
+				{ cron: NEON_KEEP_ALIVE_CRON, scheduledTime: Date.now() } as ScheduledController,
 				{ BACKEND_URL: 'https://ignit-api-ohm4.onrender.com' },
 				ctx,
 			);

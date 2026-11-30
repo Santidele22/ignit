@@ -1,11 +1,20 @@
 export const HEALTH_PATH = '/health';
+export const RENDER_PING_PATH = '/session-mode';
 
 /**
- * 12h ART waking window (10:00-21:59 ART = 13:00-00:59 UTC) every 4 minutes.
- * Keeps both Render Free (<15 min sleep) and Neon Free (<5 min autosuspend,
- * ~93 CU-h/month at 0.25 CU) warm within the 100 CU-h/month free quota.
+ * Window A (08:00-02:00 ART = 11-23,0-4 UTC): ping /session-mode every 4 minutes.
+ * Keeps Render Free (<15 min sleep) awake 18h/day (~549/750h/mo, sleeps only 02:00-08:00 ART)
+ * without waking or spending Neon Postgres compute hours.
  */
-export const KEEP_ALIVE_CRONS = ['*/4 13-23 * * *', '*/4 0 * * *'] as const;
+export const RENDER_KEEP_ALIVE_CRON = '*/4 11-23,0-4 * * *' as const;
+
+/**
+ * Window B (12:00-00:00 ART = 15-23,0-2 UTC): ping /health every 4 minutes.
+ * Keeps Neon Free (<5 min autosuspend, ~91/100 CU-h/month at 0.25 CU) warm during peak hours.
+ */
+export const NEON_KEEP_ALIVE_CRON = '*/4 15-23,0-2 * * *' as const;
+
+export const KEEP_ALIVE_CRONS = [RENDER_KEEP_ALIVE_CRON, NEON_KEEP_ALIVE_CRON] as const;
 
 /** Daily 11:00 ART (14:00 UTC) trigger to recommend and publish 5 open-access books. */
 export const DAILY_INGEST_CRON = '0 14 * * *' as const;
@@ -16,6 +25,7 @@ export const DEFAULT_RETRY_DELAY_MS = 1_000;
 export const DEFAULT_TIMEOUT_MS = 60_000;
 
 export interface PingOptions {
+	path?: string;
 	retries?: number;
 	retryDelayMs?: number;
 	timeoutMs?: number;
@@ -35,14 +45,22 @@ function defaultSleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Builds the canonical backend health check URL from a base URL. */
-export function healthUrl(baseUrl: string): string {
+/** Resolves which backend endpoint a keep-alive cron should hit. */
+export function resolvePingPath(cron?: string): string {
+	if (cron === RENDER_KEEP_ALIVE_CRON) {
+		return RENDER_PING_PATH;
+	}
+	return HEALTH_PATH;
+}
+
+/** Builds the canonical backend ping URL from a base URL and path. */
+export function healthUrl(baseUrl: string, path: string = HEALTH_PATH): string {
 	const base = baseUrl.trim().replace(/\/+$/, '');
-	return `${base}${HEALTH_PATH}`;
+	return `${base}${path}`;
 }
 
 /**
- * Pings the backend `/health` endpoint with bounded retries on network errors
+ * Pings the backend endpoint with bounded retries on network errors
  * (`status === 0`) or `5xx` responses, never retrying `4xx` and never throwing.
  */
 export async function ping(
@@ -62,7 +80,7 @@ export async function ping(
 		};
 	}
 
-	const url = healthUrl(trimmedBase);
+	const url = healthUrl(trimmedBase, options.path ?? HEALTH_PATH);
 	const maxAttempts = 1 + Math.max(0, options.retries ?? DEFAULT_RETRIES);
 	const retryDelayMs = Math.max(0, options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS);
 	const timeoutMs = Math.max(1_000, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);

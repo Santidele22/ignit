@@ -6,7 +6,7 @@ import {
 	type BookReadingState,
 	type ReadingStatus,
 } from '../../../entities/book/types';
-import { getJson, type RequestOptions } from '../../../shared/api/http';
+import { ApiHttpError, getJson, type RequestOptions } from '../../../shared/api/http';
 import {
 	getJson as authorizedGetJson,
 	postJson as authorizedPostJson,
@@ -146,15 +146,75 @@ export async function fetchBooksPage(
 	}
 }
 
+export type BookLookupResult =
+	| { status: 'ok'; book: Book }
+	| { status: 'not_found' }
+	| { status: 'unavailable' };
+
+/**
+ * Fetches a book by id while distinguishing a real client-side absence (4xx)
+ * from a transient backend outage or cold-start timeout (5xx / network error).
+ */
+export async function fetchBookByIdStatus(
+	id: number,
+	optionsOrOrigin?: string | RequestOptions,
+): Promise<BookLookupResult> {
+	try {
+		const row = await getJson<ApiBook>(`/books/${id}`, toRequestOptions(optionsOrOrigin));
+		return { status: 'ok', book: mapBook(row) };
+	} catch (error) {
+		if (
+			error instanceof ApiHttpError &&
+			error.status !== null &&
+			error.status >= 400 &&
+			error.status < 500
+		) {
+			return { status: 'not_found' };
+		}
+		return { status: 'unavailable' };
+	}
+}
+
 export async function fetchBookById(
 	id: number,
 	optionsOrOrigin?: string | RequestOptions,
 ): Promise<Book | null> {
+	const result = await fetchBookByIdStatus(id, optionsOrOrigin);
+	return result.status === 'ok' ? result.book : null;
+}
+
+export type DemoFeaturedLookupResult =
+	| { status: 'ok'; id: number | null }
+	| { status: 'unavailable' };
+
+/**
+ * Fetches the rotating demo showcase book id while distinguishing an empty
+ * public shelf (`{ status: 'ok', id: null }`) from a transient backend outage
+ * or cold-start timeout (`{ status: 'unavailable' }`).
+ */
+export async function fetchDemoFeaturedBookIdStatus(
+	optionsOrOrigin?: string | RequestOptions,
+): Promise<DemoFeaturedLookupResult> {
 	try {
-		const row = await getJson<ApiBook>(`/books/${id}`, toRequestOptions(optionsOrOrigin));
-		return mapBook(row);
-	} catch {
-		return null;
+		const envelope = await getJson<{ id: number | null }>(
+			'/books/demo-featured',
+			toRequestOptions(optionsOrOrigin),
+		);
+		const id =
+			typeof envelope.id === 'number' && Number.isInteger(envelope.id) && envelope.id > 0
+				? envelope.id
+				: null;
+		return { status: 'ok', id };
+	} catch (error) {
+		if (
+			error instanceof ApiHttpError &&
+			error.status !== null &&
+			error.status >= 400 &&
+			error.status < 500
+		) {
+			return { status: 'ok', id: null };
+		}
+		return { status: 'unavailable' };
 	}
 }
 
@@ -166,17 +226,8 @@ export async function fetchBookById(
 export async function fetchDemoFeaturedBookId(
 	optionsOrOrigin?: string | RequestOptions,
 ): Promise<number | null> {
-	try {
-		const envelope = await getJson<{ id: number | null }>(
-			'/books/demo-featured',
-			toRequestOptions(optionsOrOrigin),
-		);
-		return typeof envelope.id === 'number' && Number.isInteger(envelope.id) && envelope.id > 0
-			? envelope.id
-			: null;
-	} catch {
-		return null;
-	}
+	const result = await fetchDemoFeaturedBookIdStatus(optionsOrOrigin);
+	return result.status === 'ok' ? result.id : null;
 }
 
 export async function fetchBookReading(

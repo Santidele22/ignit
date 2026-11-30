@@ -7,11 +7,14 @@
     "BACKEND_URL": "https://ignit-api-ohm4.onrender.com"
   },
   "triggers": {
-    // 12h ART waking window (10:00-21:59 ART = 13:00-00:59 UTC), pinged every 4 min
-    // so both Render Free (<15m sleep) and Neon Free (<5m autosuspend, ~93/100 CU-h/mo) stay warm.
+    // Window A (08:00-02:00 ART = 11-23,0-4 UTC): ping /session-mode every 4 min
+    //   -> keeps Render Free awake 18h/day (~549/750h/mo, sleeps only 02:00-08:00 ART) with 0 Neon CU-h spent.
+    // Window B (12:00-00:00 ART = 15-23,0-2 UTC): ping /health every 4 min
+    //   -> keeps Neon Free warm during the 12 peak hours (~91/100 CU-h/mo).
+    // Daily ingest (11:00 ART = 14:00 UTC): POST /admin/catalog/daily-ingest.
     "crons": [
-      "*/4 13-23 * * *",
-      "*/4 0 * * *",
+      "*/4 11-23,0-4 * * *",
+      "*/4 15-23,0-2 * * *",
       "0 14 * * *"
     ]
   },

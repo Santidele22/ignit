@@ -1,17 +1,32 @@
 ---
 interface Props {
 	available: boolean;
+	unavailable?: boolean;
 	title: string | null;
 }
 
-const { available, title } = Astro.props;
+const { available, unavailable = false, title } = Astro.props;
 ---
 
 	<div class="foveal-veil" aria-hidden="true"></div>
 
 	<main class="stage" id="stage" tabindex="-1">
 		<article class="text" id="readerArticle" aria-label={title ?? 'Lectura'}>
-			{!available && (
+			{!available && unavailable && (
+				<div class="fallback-box" id="readerUnavailableBox" role="status" aria-live="polite">
+					<div class="head">
+						<span class="seal">503 · Despertando servidor</span>
+						<p id="readerRetryHint">
+							El servidor está iniciando tras un período de inactividad. Reintentamos automáticamente en unos segundos.
+						</p>
+					</div>
+					<button type="button" id="readerRetryBtn" class="fallback-link" style="background:none;border:0;padding:0;cursor:pointer;font:inherit;">
+						Reintentar ahora
+					</button>
+				</div>
+			)}
+
+			{!available && !unavailable && (
 				<div class="fallback-box">
 					<div class="head">
 						<span class="seal">404 · No disponible</span>
@@ -28,3 +43,59 @@ const { available, title } = Astro.props;
 			)}
 		</article>
 	</main>
+
+	<script>
+		const retryKey = `ignit:reader-retry:${location.pathname}`;
+		const unavailableBox = document.getElementById('readerUnavailableBox');
+
+		if (!unavailableBox) {
+			try {
+				sessionStorage.removeItem(retryKey);
+			} catch {
+				// Ignore storage access failures in private browsing modes.
+			}
+		} else {
+			const btn = document.getElementById('readerRetryBtn');
+			const hint = document.getElementById('readerRetryHint');
+			let attempts = 0;
+			try {
+				attempts = Number(sessionStorage.getItem(retryKey) || '0');
+			} catch {
+				attempts = 0;
+			}
+
+			btn?.addEventListener('click', () => {
+				try {
+					sessionStorage.removeItem(retryKey);
+				} catch {
+					// Ignore storage access failures.
+				}
+				location.reload();
+			});
+
+			const MAX_AUTO_RETRIES = 6;
+			if (attempts < MAX_AUTO_RETRIES) {
+				let remaining = 6;
+				const tick = () => {
+					if (hint) {
+						hint.textContent = `El servidor está iniciando tras un período de inactividad. Reintentando automáticamente en ${remaining}s…`;
+					}
+					if (remaining <= 0) {
+						try {
+							sessionStorage.setItem(retryKey, String(attempts + 1));
+						} catch {
+							// Ignore storage access failures.
+						}
+						location.reload();
+						return;
+					}
+					remaining -= 1;
+					window.setTimeout(tick, 1000);
+				};
+				tick();
+			} else if (hint) {
+				hint.textContent =
+					'El servidor sigue iniciando. Podés volver a intentar manualmente cuando quieras.';
+			}
+		}
+	</script>

@@ -12,6 +12,17 @@ const CONNECTION_ERROR = 'No se pudo conectar con el servidor. Inténtalo de nue
 const GENERIC_ERROR = 'El servidor no pudo completar la solicitud.';
 export const SSR_READ_TIMEOUT_MS = 20_000;
 
+/** Error thrown by the HTTP helpers that preserves the HTTP status (`null` on network/timeout). */
+export class ApiHttpError extends Error {
+	readonly status: number | null;
+
+	constructor(message: string, status: number | null) {
+		super(message);
+		this.name = 'ApiHttpError';
+		this.status = status;
+	}
+}
+
 /** Extra options for the read helpers. */
 export type RequestOptions = {
 	/**
@@ -71,13 +82,13 @@ async function request(path: string, init: RequestInit, options: RequestOptions 
 				(import.meta.env.SSR && init.method === 'GET' ? AbortSignal.timeout(SSR_READ_TIMEOUT_MS) : undefined),
 		});
 	} catch {
-		throw new Error(CONNECTION_ERROR);
+		throw new ApiHttpError(CONNECTION_ERROR, null);
 	}
 
 	if (!response.ok) {
 		const payload = (await response.json().catch(() => null)) as ErrorPayload | null;
 		const message = Array.isArray(payload?.message) ? payload.message[0] : payload?.message;
-		throw new Error(message || GENERIC_ERROR);
+		throw new ApiHttpError(message || GENERIC_ERROR, response.status);
 	}
 
 	return response;

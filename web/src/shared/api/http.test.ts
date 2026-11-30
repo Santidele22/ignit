@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateContentCache } from './contentCache';
-import { getJson, postJsonReturning, resolveApiUrl, SSR_READ_TIMEOUT_MS } from './http';
+import { ApiHttpError, getJson, postJsonReturning, resolveApiUrl, SSR_READ_TIMEOUT_MS } from './http';
 
 vi.mock('./serverEnvironment', () => ({ backendUrl: 'https://render.example', neonAuthUrl: undefined }));
 
@@ -51,5 +51,19 @@ describe('getJson — SSR caching and timeouts', () => {
 	it('returns created payload on postJsonReturning and preserves API errors', async () => {
 		fetchStub.mockImplementationOnce(() => Promise.resolve(jsonResponse({ id: 9 })));
 		await expect(postJsonReturning<{ id: number }>('/books', { title: 'Dune' })).resolves.toEqual({ id: 9 });
+	});
+
+	it('throws ApiHttpError with HTTP status on non-ok responses and null status on network/timeout errors', async () => {
+		fetchStub.mockImplementationOnce(() =>
+			Promise.resolve(new Response(JSON.stringify({ message: 'Book not found' }), { status: 404 })),
+		);
+		await expect(getJson('/books/999')).rejects.toSatisfy(
+			(err: unknown) => err instanceof ApiHttpError && err.status === 404 && err.message === 'Book not found',
+		);
+
+		fetchStub.mockImplementationOnce(() => Promise.reject(new DOMException('Aborted', 'TimeoutError')));
+		await expect(getJson('/books/999')).rejects.toSatisfy(
+			(err: unknown) => err instanceof ApiHttpError && err.status === null,
+		);
 	});
 });

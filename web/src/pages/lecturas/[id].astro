@@ -9,9 +9,9 @@ import { SITE_NAME } from '../../app/config/site';
 import { getServerSession } from '../../features/auth/api/serverSession';
 import { LOGIN_PATH } from '../../features/auth/paths';
 import {
-	fetchBookById,
+	fetchBookByIdStatus,
 	fetchBookReadingState,
-	fetchDemoFeaturedBookId,
+	fetchDemoFeaturedBookIdStatus,
 	safeExternalUrl,
 } from '../../features/book/api/books';
 import ReaderAtmosphere from '../../features/book/reader/ReaderAtmosphere.astro';
@@ -36,28 +36,44 @@ const readerAuthOptions = session.authenticated
 	? { serverOrigin, bearerToken: session.bearerToken, cookie: session.cookie }
 	: { serverOrigin };
 
+let backendUnavailable = false;
+
 if (!session.authenticated) {
 	// Anonymous visitors may open exactly one book: the rotating demo showcase
 	// (S1/S3). Every other reader route stays locked behind login. A deleted
 	// featured book simply falls out of the rotation, so the gate stays exact.
-	const demoBookId = await fetchDemoFeaturedBookId(serverOrigin);
-	if (demoBookId === null || demoBookId !== bookId) {
+	// If the backend itself is waking up / unavailable, surface 503 instead of
+	// falsely bouncing the visitor to /login.
+	const demoResult = await fetchDemoFeaturedBookIdStatus(serverOrigin);
+	if (demoResult.status === 'unavailable') {
+		backendUnavailable = true;
+	} else if (demoResult.id === null || demoResult.id !== bookId) {
 		const redirect = Astro.url.pathname + Astro.url.search;
 		return Astro.redirect(`${LOGIN_PATH}?redirect=${encodeURIComponent(redirect)}`);
 	}
 }
 
-const [book, initialState] = await Promise.all([
-	fetchBookById(bookId, readerAuthOptions),
-	session.authenticated ? fetchBookReadingState(bookId, readerAuthOptions) : Promise.resolve(null),
-]);
+const [bookResult, initialState] = backendUnavailable
+	? [{ status: 'unavailable' as const }, null]
+	: await Promise.all([
+			fetchBookByIdStatus(bookId, readerAuthOptions),
+			session.authenticated ? fetchBookReadingState(bookId, readerAuthOptions) : Promise.resolve(null),
+		]);
+
+const book = bookResult.status === 'ok' ? bookResult.book : null;
+backendUnavailable = backendUnavailable || bookResult.status === 'unavailable';
 
 if (!book) {
-	if (!session.authenticated) {
+	if (!session.authenticated && !backendUnavailable) {
 		const redirect = Astro.url.pathname + Astro.url.search;
 		return Astro.redirect(`${LOGIN_PATH}?redirect=${encodeURIComponent(redirect)}`);
 	}
-	Astro.response.status = 404;
+	if (backendUnavailable) {
+		Astro.response.status = 503;
+		Astro.response.headers.set('Retry-After', '10');
+	} else {
+		Astro.response.status = 404;
+	}
 }
 
 const initialPage = Math.max(1, initialState?.progress?.page ?? 1);
@@ -78,10 +94,14 @@ const safeCtaUrl = safeExternalUrl(book?.ctaUrl) ?? null;
 
 const pageTitle = book
 	? `${book.title} — Vigilia de lectura — ${SITE_NAME}`
-	: `Libro no encontrado — ${SITE_NAME}`;
+	: backendUnavailable
+		? `Despertando servidor — ${SITE_NAME}`
+		: `Libro no encontrado — ${SITE_NAME}`;
 const pageDescription = book
 	? `Lectura inmersiva de ${book.title} (${book.author}).`
-	: 'El libro solicitado no está disponible.';
+	: backendUnavailable
+		? 'El servidor está iniciando. Reintentá en unos segundos.'
+		: 'El libro solicitado no está disponible.';
 ---
 
 <!doctype html>
@@ -179,7 +199,7 @@ const pageDescription = book
 		</aside>
 	)}
 
-	<ReaderStage available={Boolean(book)} title={book?.title ?? null} />
+	<ReaderStage available={Boolean(book)} unavailable={backendUnavailable} title={book?.title ?? null} />
 
 	<ReaderMargins words={initialWords} />
 

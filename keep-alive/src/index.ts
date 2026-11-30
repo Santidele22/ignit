@@ -1,4 +1,4 @@
-import { DAILY_INGEST_CRON, DAILY_INGEST_PATH, ping } from './ping';
+import { DAILY_INGEST_CRON, DAILY_INGEST_PATH, ping, resolvePingPath } from './ping';
 
 export interface Env {
 	BACKEND_URL?: string;
@@ -42,7 +42,7 @@ async function runScheduledPing(cron: string | undefined, env: Env): Promise<voi
 		return;
 	}
 
-	const result = await ping(backendUrl);
+	const result = await ping(backendUrl, fetch, { path: resolvePingPath(cron) });
 	const logLine = JSON.stringify({
 		event: 'ignit-keep-alive',
 		cron: cron ?? 'manual',
