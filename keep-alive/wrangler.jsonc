@@ -2,6 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ignit-keep-alive",
   "main": "src/index.ts",
+  // Pin the account: a stale local CLOUDFLARE_ACCOUNT_ID (from .env) pointed deploys at the
+  // wrong account and auth failed [10000], leaving the cron dead and Render Free going to sleep.
+  "account_id": "95dda87210075b88c22a6757c92e92b1",
   "compatibility_date": "2026-10-26",
   "vars": {
     "BACKEND_URL": "https://ignit-api-ohm4.onrender.com"
