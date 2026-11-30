@@ -37,6 +37,11 @@ Ideas de producto recopiladas para futuras iteraciones de Ignit (foco en lectura
 - **Capítulos y tabla de contenidos asistida por IA**: detectar capítulos automáticamente cuando un PDF no trae TOC embebido.
 - **Importación rápida por URL o email**: pegar un link a un PDF público (ej. arXiv, dominio público) o enviarlo por correo a una dirección personal.
 
+## 6. Ecosistema e IA (MCP)
+
+- **Servidor MCP para usuarios («Conectá tu biblioteca a tu IA»)**: exponer la biblioteca personal y el catálogo abierto como capa fina sobre la API existente (con token por usuario / OAuth) para que el lector pueda buscar pasajes en sus PDFs ya procesados, consultar subrayados/notas/léxico y pedir resúmenes por capítulo citando páginas exactas desde Claude, Cursor o Antigravity.
+- **MCP interno de curación**: herramientas para revisar la cola de publicaciones pendientes, inspeccionar chunks con ruido y aprobar o rechazar libros desde el asistente sin entrar al panel `/admin`.
+
 ---
 
 ## Top 3 sugerido post-legalización

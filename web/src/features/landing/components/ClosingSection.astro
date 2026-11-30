@@ -31,10 +31,17 @@ const { authenticated } = Astro.props;
 			<div class="acciones">
 				<a
 					class="cta"
+					href="/downloads/ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst"
+					download="ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst"
+				>
+					Descargar para Arch (.pkg.tar.zst · 5.7 MB)
+				</a>
+				<a
+					class="cta-sec"
 					href="/downloads/Ignit_0.1.0_amd64.deb"
 					download="Ignit_0.1.0_amd64.deb"
 				>
-					Descargar para Linux (.deb · 4.9 MB)
+					Descargar para Debian / Ubuntu (.deb · 6.2 MB)
 				</a>
 				{
 					authenticated ? (
@@ -61,11 +68,39 @@ const { authenticated } = Astro.props;
 					<span class="desktop-os-badge">Linux x86_64 listo</span>
 				</div>
 
+				<div class="desktop-download-links">
+					<a
+						class="desktop-download-chip"
+						href="/downloads/ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst"
+						download="ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst"
+					>
+						<span>Arch / EndeavourOS / Manjaro</span>
+						<small>.pkg.tar.zst · 5.7 MB</small>
+					</a>
+					<a
+						class="desktop-download-chip"
+						href="/downloads/Ignit_0.1.0_amd64.deb"
+						download="Ignit_0.1.0_amd64.deb"
+					>
+						<span>Debian / Ubuntu / Mint</span>
+						<small>.deb · 6.2 MB</small>
+					</a>
+					<a
+						class="desktop-download-chip"
+						href="https://github.com/Santidele22/ignit/releases/download/desktop-v0.1.0/Ignit_0.1.0_amd64.AppImage"
+						rel="noopener noreferrer"
+						target="_blank"
+					>
+						<span>Portable (cualquier distro)</span>
+						<small>.AppImage · GitHub Releases</small>
+					</a>
+				</div>
+
 				<div class="desktop-os-grid">
 					<article class="desktop-os-card is-ready">
 						<span class="desktop-os-badge">Disponible</span>
 						<h4>Linux (x86_64)</h4>
-						<p>Ubuntu, Debian, Linux Mint, Pop!_OS (<code>.deb</code>) y <code>.AppImage</code> portable.</p>
+						<p>Arch, EndeavourOS, Manjaro (<code>.pkg.tar.zst</code>), Ubuntu, Debian, Mint (<code>.deb</code>) y <code>.AppImage</code> portable.</p>
 					</article>
 					<article class="desktop-os-card">
 						<span class="desktop-os-badge">En camino</span>
@@ -83,11 +118,15 @@ const { authenticated } = Astro.props;
 					<p class="desktop-steps-title">Cómo instalar en Linux</p>
 					<ol>
 						<li>
+							<strong>Arch / EndeavourOS / Manjaro (<code>.pkg.tar.zst</code>):</strong> descargá el paquete y ejecutá
+							<code>sudo pacman -U ./ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst</code>.
+						</li>
+						<li>
 							<strong>Debian / Ubuntu / Mint (<code>.deb</code>):</strong> descargá el paquete y ejecutá
 							<code>sudo apt install ./Ignit_0.1.0_amd64.deb</code>.
 						</li>
 						<li>
-							<strong>Cualquier distribución (<code>.AppImage</code>):</strong> dale permisos de ejecución con
+							<strong>Cualquier distribución (<code>.AppImage</code>):</strong> descargalo desde GitHub Releases y ejecutá
 							<code>chmod +x Ignit_0.1.0_amd64.AppImage &amp;&amp; ./Ignit_0.1.0_amd64.AppImage</code>.
 						</li>
 					</ol>

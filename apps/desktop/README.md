@@ -24,11 +24,27 @@ cd apps/desktop/src-tauri
 cargo test && cargo check
 ```
 
-## Build de instaladores
+## Build de instaladores Linux (.pkg.tar.zst, .deb, .AppImage)
+
+Desde la raíz del repo (requiere `cargo-tauri` y `makepkg` en Arch/EndeavourOS):
 
 ```bash
-cd apps/desktop/src-tauri
-cargo tauri build
+./apps/desktop/scripts/build-linux-packages.sh
 ```
 
-Los artefactos generados quedan en `apps/desktop/src-tauri/target/release/bundle/`.
+Esto genera:
+- **Arch / EndeavourOS / Manjaro**: `apps/desktop/src-tauri/target/release/bundle/arch/ignit-desktop-<version>-1-x86_64.pkg.tar.zst` (sincronizado a `web/public/downloads/`)
+- **Debian / Ubuntu / Mint**: `apps/desktop/src-tauri/target/release/bundle/deb/Ignit_<version>_amd64.deb` (sincronizado a `web/public/downloads/`)
+- **Portable (cualquier distro)**: `apps/desktop/src-tauri/target/release/bundle/appimage/Ignit_<version>_amd64.AppImage` (para subir a GitHub Releases)
+
+### Instalar en Arch Linux
+
+```bash
+sudo pacman -U ./apps/desktop/src-tauri/target/release/bundle/arch/ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst
+```
+
+### Instalar lanzador local sin empaquetar (desarrollo)
+
+```bash
+./apps/desktop/scripts/install-linux-desktop.sh
+```

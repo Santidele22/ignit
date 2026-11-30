@@ -337,16 +337,22 @@ describe('landing pipeline steps', () => {
 });
 
 describe('landing desktop installer section', () => {
-	it('exposes the Linux .deb download, OS compatibility, and install instructions', async () => {
+	it('exposes Arch (.pkg.tar.zst), Debian (.deb), and AppImage downloads with install instructions', async () => {
 		const { readFileSync } = await import('node:fs');
 		const closing = readFileSync(
 			new URL('../components/ClosingSection.astro', import.meta.url),
 			'utf8',
 		);
+		expect(closing).toContain('/downloads/ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst');
 		expect(closing).toContain('/downloads/Ignit_0.1.0_amd64.deb');
+		expect(closing).toContain(
+			'https://github.com/Santidele22/ignit/releases/download/desktop-v0.1.0/Ignit_0.1.0_amd64.AppImage',
+		);
 		expect(closing).toContain('Linux (x86_64)');
+		expect(closing).toContain('Arch');
 		expect(closing).toContain('Windows (x64)');
 		expect(closing).toContain('macOS (Universal)');
+		expect(closing).toContain('sudo pacman -U ./ignit-desktop-0.1.0-1-x86_64.pkg.tar.zst');
 		expect(closing).toContain('sudo apt install ./Ignit_0.1.0_amd64.deb');
 		expect(closing).toContain('chmod +x Ignit_0.1.0_amd64.AppImage');
 	});

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ignit
+Comment=Visor inmersivo de lectura PDF y biblioteca (modo Vigilia)
+Exec=ignit-desktop
+Icon=ignit-desktop
+Terminal=false
+Categories=Education;Literature;Office;
+StartupWMClass=ignit-desktop

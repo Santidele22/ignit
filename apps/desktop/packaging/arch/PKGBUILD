@@ -1,0 +1,28 @@
+# Maintainer: Ignit <https://ignit.ignit677.workers.dev>
+pkgname=ignit-desktop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Ignit Desktop — Visor inmersivo de lectura PDF y biblioteca (modo Vigilia)"
+arch=('x86_64')
+url="https://ignit.ignit677.workers.dev"
+license=('LicenseRef-Ignit')
+depends=('webkit2gtk-4.1' 'gtk3')
+options=('!strip' '!debug')
+source=(
+  'ignit-desktop'
+  'ignit.desktop'
+  'icon-32.png'
+  'icon-128.png'
+  'icon-256.png'
+  'icon-512.png'
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  install -Dm755 "$srcdir/ignit-desktop" "$pkgdir/usr/bin/ignit-desktop"
+  install -Dm644 "$srcdir/ignit.desktop" "$pkgdir/usr/share/applications/ignit.desktop"
+  install -Dm644 "$srcdir/icon-32.png" "$pkgdir/usr/share/icons/hicolor/32x32/apps/ignit-desktop.png"
+  install -Dm644 "$srcdir/icon-128.png" "$pkgdir/usr/share/icons/hicolor/128x128/apps/ignit-desktop.png"
+  install -Dm644 "$srcdir/icon-256.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/ignit-desktop.png"
+  install -Dm644 "$srcdir/icon-512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/ignit-desktop.png"
+}
