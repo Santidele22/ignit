@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Like } from 'typeorm';
 import type { Repository } from 'typeorm';
 import { BookKind } from '../../common/enums/book-kind.enum.js';
 import { ReadingStatus } from '../../common/enums/reading-status.enum.js';
@@ -19,6 +20,26 @@ import {
 
 const MAX_EPUB_BYTES = 25 * 1024 * 1024;
 const MIN_CHUNKS_FOR_PUBLIC_INGEST = 10;
+const DAILY_INGEST_NOTE_PREFIX = 'Ingesta automática diaria (';
+
+export interface DailyIngestHistoryBook {
+  id: number;
+  title: string;
+  author: string;
+  published: boolean;
+  reviewedAt: string;
+}
+
+export interface DailyIngestHistoryDay {
+  /** Local-date string of the ingestion day, e.g. `2026-12-01`. */
+  day: string;
+  books: DailyIngestHistoryBook[];
+}
+
+export interface DailyIngestHistory {
+  days: DailyIngestHistoryDay[];
+  total: number;
+}
 
 export interface DailyIngestBookSummary {
   id: number;
@@ -219,5 +240,53 @@ export class DailyCatalogService {
       failedCount,
       books,
     };
+  }
+
+  /**
+   * Recent automated ingestions, newest day first.
+   *
+   * Auto-ingested books self-identify by their `reviewNote` prefix, so no
+   * extra persistence is needed; books later unpublished/retired from the
+   * public catalog keep their `published` flag so the admin can see retirals.
+   */
+  async ingestHistory(days = 14): Promise<DailyIngestHistory> {
+    const windowDays = Math.min(Math.max(Math.trunc(days), 1), 90);
+    const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
+
+    const rows = await this.booksRepository.find({
+      select: {
+        id: true,
+        title: true,
+        author: true,
+        published: true,
+        reviewNote: true,
+        reviewedAt: true,
+      },
+      where: { reviewNote: Like(`${DAILY_INGEST_NOTE_PREFIX}%`) },
+      order: { reviewedAt: 'DESC' },
+      take: 400,
+    });
+
+    const daysMap = new Map<string, DailyIngestHistoryBook[]>();
+    for (const row of rows) {
+      const reviewedAt = row.reviewedAt ?? new Date(0);
+      if (reviewedAt < since) continue;
+      const day = reviewedAt.toISOString().slice(0, 10);
+      const bucket = daysMap.get(day) ?? [];
+      bucket.push({
+        id: row.id,
+        title: row.title,
+        author: row.author,
+        published: row.published,
+        reviewedAt: reviewedAt.toISOString(),
+      });
+      daysMap.set(day, bucket);
+    }
+
+    const grouped: DailyIngestHistoryDay[] = [...daysMap.entries()]
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .map(([day, dayBooks]) => ({ day, books: dayBooks }));
+
+    return { days: grouped, total: rows.filter((r) => (r.reviewedAt ?? new Date(0)) >= since).length };
   }
 }

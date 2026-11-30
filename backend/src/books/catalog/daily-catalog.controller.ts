@@ -3,13 +3,17 @@ import {
   Body,
   Controller,
   ForbiddenException,
+  Get,
   Headers,
   Post,
+  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Roles } from '@thallesp/nestjs-better-auth';
 import {
   ApiCreatedResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
@@ -34,6 +38,15 @@ export class DailyIngestDto {
   languages?: string[];
 }
 
+class DailyHistoryQueryDto {
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  days?: number;
+}
+
 function isValidCronSecret(provided: string | undefined, expected: string | undefined): boolean {
   if (!provided || !expected) return false;
   const a = Buffer.from(provided.trim(), 'utf8');
@@ -50,6 +63,18 @@ function isValidCronSecret(provided: string | undefined, expected: string | unde
 @Controller('admin/catalog')
 export class DailyCatalogController {
   constructor(private readonly dailyCatalogService: DailyCatalogService) {}
+
+  @Get('daily-ingest/history')
+  @Roles(['admin'])
+  @ApiOperation({
+    summary: 'Recent daily ingestions per day (admin only)',
+    description:
+      'Lists the books the automated daily ingest created in the last `days` days (default 7, max 90), grouped by local day, including books later unpublished (retirados) so the admin can audit the catalog feed.',
+  })
+  @ApiOkResponse({ description: '`{ days, total }` grouped ingest history' })
+  history(@Query() query: DailyHistoryQueryDto) {
+    return this.dailyCatalogService.ingestHistory(query?.days ?? 7);
+  }
 
   @Post('daily-ingest')
   @AllowAnonymous()

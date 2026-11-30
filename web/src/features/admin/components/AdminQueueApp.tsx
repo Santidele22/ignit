@@ -4,6 +4,7 @@ import { isOpenLicense } from '../../../entities/book/open-licenses';
 import { signOutCleanly } from '../../auth/api/authActions';
 import { BookClutterPanel } from './BookClutterPanel';
 import { AdminFormatReportsPanel } from './AdminFormatReportsPanel';
+import { DailyIngestPanel } from './DailyIngestPanel';
 import { FirewallPipeline } from './FirewallPipeline';
 import { StyleReferenceSection } from './StyleReferenceSection';
 import {
@@ -321,6 +322,9 @@ export default function AdminQueueApp(props: AdminQueueAppProps) {
 								? 'Controlá los libros visibles al público, revisá sus métricas básicas y despublicá al instante si una editorial o titular solicita el retiro.'
 								: 'Cada PDF subido por la comunidad llega acá antes de publicarse. Revisá el archivo, aceptalo o rechazalo con una nota.'}
 					</p>
+					<Show when={view() === 'published'}>
+						<DailyIngestPanel onAnnounce={(msg) => setAnnouncement(msg)} />
+					</Show>
 					<div class="admin-tabs" role="tablist" aria-label="Vistas de administración">
 						<button
 							type="button"

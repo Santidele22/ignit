@@ -184,6 +184,114 @@ describe('DailyCatalogController & DailyCatalogService', () => {
     expect(spy).toHaveBeenCalledWith({ count: 5, languages: undefined });
   });
 
+  it('requires an admin session for the ingest history endpoint and returns grouped days', async () => {
+    await request(server()).get('/admin/catalog/daily-ingest/history').expect(401);
+    await request(server())
+      .get('/admin/catalog/daily-ingest/history')
+      .set('x-test-user', 'reader-1')
+      .set('x-test-role', 'user')
+      .expect(403);
+
+    const spy = vi.spyOn(service, 'ingestHistory').mockResolvedValueOnce({
+      days: [
+        {
+          day: '2026-12-01',
+          books: [
+            {
+              id: 90,
+              title: 'Orgullo y Prejuicio',
+              author: 'Jane Austen',
+              published: true,
+              reviewedAt: '2026-12-01T14:00:05.000Z',
+            },
+          ],
+        },
+      ],
+      total: 1,
+    });
+
+    const res = await request(server())
+      .get('/admin/catalog/daily-ingest/history')
+      .set('x-test-user', 'admin-1')
+      .set('x-test-role', 'admin')
+      .expect(200);
+
+    expect(spy).toHaveBeenCalledWith(7);
+    expect(res.body).toEqual({
+      days: [expect.objectContaining({ day: '2026-12-01' })],
+      total: 1,
+    });
+    expect(res.body.days[0].books[0]).toMatchObject({
+      id: 90,
+      title: 'Orgullo y Prejuicio',
+    });
+  });
+
+  it('ingestHistory groups recent auto-ingested books by day and keeps retired ones', async () => {
+    const historyRepo = {
+      find: vi.fn(async () => [
+        {
+          id: 90,
+          title: 'Orgullo y Prejuicio',
+          author: 'Jane Austen',
+          published: true,
+          reviewNote: 'Ingesta automática diaria (1342)',
+          reviewedAt: new Date('2026-12-01T14:00:05.000Z'),
+        },
+        {
+          id: 91,
+          title: 'Retirado Ayer',
+          author: 'Anónimo',
+          published: false,
+          reviewNote: 'Ingesta automática diaria (11)',
+          reviewedAt: new Date('2026-11-30T14:00:05.000Z'),
+        },
+        {
+          id: 92,
+          title: 'Fuera de ventana',
+          author: 'Viejo',
+          published: true,
+          reviewNote: 'Ingesta automática diaria (22)',
+          reviewedAt: new Date('2026-10-01T14:00:05.000Z'),
+        },
+      ]),
+    } as unknown as Repository<Book>;
+
+    const historyModule = await Test.createTestingModule({
+      controllers: [DailyCatalogController],
+      providers: [
+        DailyCatalogService,
+        { provide: getRepositoryToken(Book), useValue: historyRepo },
+        { provide: getRepositoryToken(User), useValue: {
+          findOne: vi.fn(async () => null),
+        } as unknown as Repository<User> },
+        { provide: BOOK_STORAGE, useValue: { strategy: 'local' } as unknown as BookStorage },
+        { provide: SESSION_READER, useValue: new HeaderSessionReader() },
+        { provide: APP_GUARD, useClass: RouteAuthGuard },
+        { provide: APP_GUARD, useClass: RouteRolesGuard },
+      ],
+    }).compile();
+
+    const historyApp = historyModule.createNestApplication();
+    historyApp.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await historyApp.init();
+
+    try {
+      const res = await request(historyApp.getHttpServer())
+        .get('/admin/catalog/daily-ingest/history?days=14')
+        .set('x-test-user', 'admin-1')
+        .set('x-test-role', 'admin')
+        .expect(200);
+
+      expect(res.body.total).toBe(2);
+      expect(res.body.days).toHaveLength(2);
+      expect(res.body.days[0].day).toBe('2026-12-01');
+      expect(res.body.days[1].books[0]).toMatchObject({ id: 91, published: false });
+    } finally {
+      await historyApp.close();
+    }
+  });
+
   it('deduplicates existing titles and ingests valid public-domain EPUBs as IGB1', async () => {
     const epubBuf = await buildSampleEpub();
     const fetchMock = vi.fn(async () => new Response(new Uint8Array(epubBuf), { status: 200 })) as unknown as typeof fetch;

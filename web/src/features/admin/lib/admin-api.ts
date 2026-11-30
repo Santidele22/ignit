@@ -18,6 +18,24 @@ export type ReviewRequestBody = {
 	publish?: boolean;
 };
 
+export type DailyIngestHistoryBook = {
+	id: number;
+	title: string;
+	author: string;
+	published: boolean;
+	reviewedAt: string;
+};
+
+export type DailyIngestHistoryDay = {
+	day: string;
+	books: DailyIngestHistoryBook[];
+};
+
+export type DailyIngestHistory = {
+	days: DailyIngestHistoryDay[];
+	total: number;
+};
+
 export type AdminQueueQuery = {
 	page?: number;
 	pageSize?: number;
@@ -205,6 +223,17 @@ export type AdminAiHealth = {
 /** `GET /admin/ai/health` — diagnostic probe for the configured LLM provider. */
 export function fetchAdminAiHealth(): Promise<AdminAiHealth> {
 	return getJson<AdminAiHealth>('/admin/ai/health');
+}
+
+/** `GET /admin/catalog/daily-ingest/history` — recent automated ingestions, grouped by day. */
+export function fetchDailyIngestHistory(days = 14): Promise<DailyIngestHistory> {
+	const params = new URLSearchParams({ days: String(Math.max(1, Math.trunc(days))) });
+	return getJson<DailyIngestHistory>(`/admin/catalog/daily-ingest/history?${params.toString()}`);
+}
+
+/** `POST /admin/catalog/daily-ingest` — runs one automated ingestion now (admin session). */
+export function runDailyIngest(count = 5): Promise<{ ingestedCount: number }> {
+	return postJsonReturning<{ ingestedCount: number }>('/admin/catalog/daily-ingest', { count });
 }
 
 export type FormatReportStatus = 'open' | 'in_progress' | 'fixed' | 'wontfix';
