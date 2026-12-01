@@ -22,22 +22,87 @@ type PositionedItem = {
   str: string;
   x: number;
   y: number;
+  width: number;
+  fontSize: number;
   hasEol: boolean;
 };
 
-function groupTextItemsIntoPageText(items: unknown[]): string {
+function assemblePdfJsLine(items: readonly PositionedItem[]): string {
+  if (items.length === 0) return '';
+  let out = '';
+  let prev: PositionedItem | null = null;
+
+  for (const item of items) {
+    let text = item.str;
+    if (!text.trim()) continue;
+
+    if (prev) {
+      const prevItem: PositionedItem = prev;
+      const fontSize = Math.max(prevItem.fontSize, item.fontSize, 8);
+      const prevEnd = prevItem.x + prevItem.width;
+      const gap = item.x - prevEnd;
+
+      // Exact faux-bold / drop-shadow duplicate rendered at nearly identical X.
+      if (
+        Math.abs(item.x - prevItem.x) <= Math.max(1.5, fontSize * 0.2) &&
+        text.trim() === prevItem.str.trim()
+      ) {
+        continue;
+      }
+
+      // Overlapping trailing/boundary glyph duplicate (e.g. "Como" + "o hemos", or "socket" + "t").
+      if (prevItem.width > 0 && gap < -0.5) {
+        const prevLast = out.slice(-1);
+        const nextFirst = text.slice(0, 1);
+        if (prevLast && prevLast === nextFirst && !/\s/.test(prevLast)) {
+          text = text.slice(1);
+          if (!text) {
+            prev = {
+              ...prevItem,
+              width: Math.max(prevItem.width, item.x + item.width - prevItem.x),
+            };
+            continue;
+          }
+        }
+      }
+
+      const needsSpace =
+        prevItem.width > 0
+          ? gap > Math.max(1.2, fontSize * 0.14) && !/\s$/.test(out) && !/^\s/.test(text)
+          : !/\s$/.test(out) && !/^\s/.test(text);
+
+      if (needsSpace) {
+        out += ' ';
+      }
+    }
+
+    out += text;
+    prev = item;
+  }
+
+  return out.replace(/[ \t]+/g, ' ').trim();
+}
+
+export function groupTextItemsIntoPageText(items: unknown[]): string {
   const positioned: PositionedItem[] = [];
   for (const raw of items) {
     if (!raw || typeof raw !== 'object') continue;
-    const item = raw as { str?: unknown; transform?: unknown; hasEOL?: unknown };
+    const item = raw as { str?: unknown; transform?: unknown; width?: unknown; hasEOL?: unknown };
     if (typeof item.str !== 'string') continue;
     const transform = Array.isArray(item.transform) ? item.transform : null;
     const x = transform && typeof transform[4] === 'number' ? transform[4] : 0;
     const y = transform && typeof transform[5] === 'number' ? transform[5] : 0;
+    const scaleX = transform && typeof transform[0] === 'number' ? transform[0] : 0;
+    const skewY = transform && typeof transform[1] === 'number' ? transform[1] : 0;
+    const scaleY = transform && typeof transform[3] === 'number' ? Math.abs(transform[3]) : 0;
+    const fontSize = Math.hypot(scaleX, skewY) || scaleY || 10;
+    const width = typeof item.width === 'number' && Number.isFinite(item.width) ? item.width : 0;
     positioned.push({
       str: item.str,
       x,
       y,
+      width,
+      fontSize,
       hasEol: item.hasEOL === true,
     });
   }
@@ -46,30 +111,30 @@ function groupTextItemsIntoPageText(items: unknown[]): string {
 
   const lines: { y: number; text: string }[] = [];
   let currentY = positioned[0].y;
-  let currentParts: string[] = [];
+  let currentItems: PositionedItem[] = [];
 
   for (const item of positioned) {
     const dy = Math.abs(item.y - currentY);
-    if (dy > 3.5 && currentParts.length > 0) {
-      const lineText = currentParts.join(' ').replace(/[ \t]+/g, ' ').trim();
+    if (dy > 3.5 && currentItems.length > 0) {
+      const lineText = assemblePdfJsLine(currentItems);
       if (lineText) lines.push({ y: currentY, text: lineText });
-      currentParts = [];
+      currentItems = [];
       currentY = item.y;
-    } else if (currentParts.length === 0) {
+    } else if (currentItems.length === 0) {
       currentY = item.y;
     }
     if (item.str.trim().length > 0) {
-      currentParts.push(item.str);
+      currentItems.push(item);
     }
-    if (item.hasEol && currentParts.length > 0) {
-      const lineText = currentParts.join(' ').replace(/[ \t]+/g, ' ').trim();
+    if (item.hasEol && currentItems.length > 0) {
+      const lineText = assemblePdfJsLine(currentItems);
       if (lineText) lines.push({ y: currentY, text: lineText });
-      currentParts = [];
+      currentItems = [];
     }
   }
 
-  if (currentParts.length > 0) {
-    const lineText = currentParts.join(' ').replace(/[ \t]+/g, ' ').trim();
+  if (currentItems.length > 0) {
+    const lineText = assemblePdfJsLine(currentItems);
     if (lineText) lines.push({ y: currentY, text: lineText });
   }
 

@@ -114,4 +114,23 @@ describe('auditReadingDocument (Phase 2 deterministic auditor)', () => {
     );
     expect(gapRes.some((i) => i.rule === 'empty_page_gap' && i.page === 2)).toBe(true);
   });
+
+  it('does not flag Spanish dialogue or parenthetical dashes as hyphen_line_break', () => {
+    const res = auditReadingDocument(
+      doc([
+        chunk({
+          id: 'c-1-1',
+          page: 1,
+          text: '"Sin duda -dicen ellos- esta noche lo deben de haber alzado y llevado a alguna parte."',
+        }),
+        chunk({
+          id: 'c-2-1',
+          page: 2,
+          text: 'Yo, como en otra tal no me hubiese visto -porque asido del collar, sí, había sido muchas veces-, callé.',
+        }),
+      ]),
+    );
+
+    expect(res).toEqual([]);
+  });
 });

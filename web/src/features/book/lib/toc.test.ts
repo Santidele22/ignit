@@ -197,4 +197,22 @@ describe('toc helpers', () => {
 			],
 		});
 	});
+
+	it('parses EPUB nav/NCX toc chunks with internal .xhtml hrefs without leaking file paths', () => {
+		const epubToc = [
+			'La vida es sueño - Calderón de la Barca\tOEBPS/Text/title_page.xhtml',
+			'Jornada primera\tOEBPS/Text/section_1.xhtml#ch1',
+			'Jornada segunda\tOEBPS/Text/section_2.xhtml',
+		].join('\n');
+
+		const parsed = parseTocChunk(epubToc, { chunkType: 'toc' });
+		expect(parsed).toEqual({
+			heading: undefined,
+			entries: [
+				{ label: 'La vida es sueño - Calderón de la Barca', page: 0, pageLabel: '' },
+				{ label: 'Jornada primera', page: 0, pageLabel: '' },
+				{ label: 'Jornada segunda', page: 0, pageLabel: '' },
+			],
+		});
+	});
 });

@@ -150,17 +150,20 @@ function buildDisplayItemFragment(item: BookDisplayItem, itemIndex: number): Doc
 					lbl.textContent = entry.label;
 				}
 
-				const dots = document.createElement('span');
-				dots.className = 'toc-dots';
-				dots.setAttribute('aria-hidden', 'true');
-
-				const pg = document.createElement('span');
-				pg.className = 'toc-page';
-				pg.textContent = entry.pageLabel ?? String(entry.page);
-
 				btn.appendChild(lbl);
-				btn.appendChild(dots);
-				btn.appendChild(pg);
+				const pageText = entry.pageLabel ?? String(entry.page);
+				if (pageText) {
+					const dots = document.createElement('span');
+					dots.className = 'toc-dots';
+					dots.setAttribute('aria-hidden', 'true');
+
+					const pg = document.createElement('span');
+					pg.className = 'toc-page';
+					pg.textContent = pageText;
+
+					btn.appendChild(dots);
+					btn.appendChild(pg);
+				}
 				li.appendChild(btn);
 				ul.appendChild(li);
 			}

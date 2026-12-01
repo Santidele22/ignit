@@ -160,18 +160,34 @@ function assembleSingleColumnLines(
         segItalicChars = span.isItalic ? len : 0;
         segMonoChars = span.isMono ? len : 0;
       } else {
+        const nextRuns = cloneRuns(span.runs);
         const lastRun = currentRuns[currentRuns.length - 1];
-        const firstNext = span.runs[0];
+        const firstNext = nextRuns[0];
+        if (gap < -0.5 && lastRun && firstNext) {
+          const prevLast = lastRun.text.slice(-1);
+          const nextFirst = firstNext.text.slice(0, 1);
+          if (prevLast && prevLast === nextFirst && !/\s/.test(prevLast)) {
+            firstNext.text = firstNext.text.slice(1);
+            if (firstNext.text.length === 0) {
+              nextRuns.shift();
+            }
+          }
+        }
+        if (nextRuns.length === 0) {
+          segRight = Math.max(segRight, span.left + span.width);
+          continue;
+        }
+        const effectiveFirstNext = nextRuns[0];
         const needsSpace =
           gap >= Math.max(2, span.fontSize * 0.14) &&
           lastRun &&
           !/\s$/.test(lastRun.text) &&
-          firstNext &&
-          !/^\s/.test(firstNext.text);
+          effectiveFirstNext &&
+          !/^\s/.test(effectiveFirstNext.text);
         if (needsSpace) {
           appendSpaceToRuns(currentRuns);
         }
-        currentRuns.push(...cloneRuns(span.runs));
+        currentRuns.push(...nextRuns);
         segRight = Math.max(segRight, span.left + span.width);
         segFontWeight += len;
         segWeightedSize += span.fontSize * len;

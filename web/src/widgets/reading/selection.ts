@@ -133,25 +133,89 @@ function removeSpanAndState(span: HTMLSpanElement) {
 	announce('subrayado borrado');
 }
 
-function wrapSelection(
-	cls: string,
-): { span: HTMLSpanElement; text: string; chunkId: string } | null {
-	if (!selRange) return null;
-	try {
-		const node = selRange.commonAncestorContainer;
-		const hostPara =
-			node.nodeType === 1
-				? (node as Element).closest<HTMLElement>('[data-chunk-id]')
-				: node.parentElement?.closest<HTMLElement>('[data-chunk-id]');
-		const chunkId = hostPara?.dataset?.chunkId || 'p0001.0000';
+export type WrappedSelectionSegment = {
+	spans: HTMLSpanElement[];
+	text: string;
+	chunkId: string;
+};
+
+/**
+ * Wraps the text-node slices covered by `range` in place without calling
+ * `extractContents()` across block or inline element boundaries, so dragging a
+ * selection across multiple paragraphs, list items, or inline tags never breaks
+ * the DOM structure.
+ */
+export function wrapRangeInPlace(range: Range, cls: string): WrappedSelectionSegment[] {
+	if (range.collapsed) return [];
+
+	const slices: { node: Text; start: number; end: number; chunkId: string }[] = [];
+	const pushSlice = (textNode: Text) => {
+		const value = textNode.nodeValue ?? '';
+		if (!value) return;
+		if (textNode.parentElement?.closest('.sub, .kw')) return;
+		const start = textNode === range.startContainer ? range.startOffset : 0;
+		const end = textNode === range.endContainer ? range.endOffset : value.length;
+		if (end <= start) return;
+		const selected = value.slice(start, end);
+		if (!selected.trim()) return;
+		const chunkId =
+			textNode.parentElement?.closest<HTMLElement>('[data-chunk-id]')?.dataset.chunkId ||
+			'p0001.0000';
+		slices.push({ node: textNode, start, end, chunkId });
+	};
+
+	const root = range.commonAncestorContainer;
+	if (root.nodeType === Node.TEXT_NODE) {
+		pushSlice(root as Text);
+	} else {
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		let node: Node | null;
+		while ((node = walker.nextNode())) {
+			try {
+				if (!range.intersectsNode(node)) continue;
+			} catch {
+				continue;
+			}
+			pushSlice(node as Text);
+		}
+	}
+
+	if (slices.length === 0) return [];
+
+	const grouped = new Map<string, { spans: HTMLSpanElement[]; parts: string[] }>();
+	for (const slice of slices) {
 		const span = document.createElement('span');
 		span.className = cls;
-		span.appendChild(selRange.extractContents());
-		selRange.insertNode(span);
-		const text = (span.textContent || '').trim();
-		return { span, text, chunkId };
+		const sub = document.createRange();
+		sub.setStart(slice.node, slice.start);
+		sub.setEnd(slice.node, slice.end);
+		sub.surroundContents(span);
+
+		let bucket = grouped.get(slice.chunkId);
+		if (!bucket) {
+			bucket = { spans: [], parts: [] };
+			grouped.set(slice.chunkId, bucket);
+		}
+		bucket.spans.push(span);
+		bucket.parts.push(span.textContent ?? '');
+	}
+
+	const segments: WrappedSelectionSegment[] = [];
+	for (const [chunkId, bucket] of grouped) {
+		const text = bucket.parts.join('').trim();
+		if (text && bucket.spans.length > 0) {
+			segments.push({ spans: bucket.spans, text, chunkId });
+		}
+	}
+	return segments;
+}
+
+function wrapSelection(cls: string): WrappedSelectionSegment[] {
+	if (!selRange) return [];
+	try {
+		return wrapRangeInPlace(selRange, cls);
 	} catch {
-		return null;
+		return [];
 	}
 }
 

@@ -140,16 +140,21 @@ export function initMarkActions(): void {
 				return;
 			}
 
-			const wrapped = wrapSelection('sub ' + inkAttr);
-			if (wrapped && wrapped.text) {
-				const markId = 'm-' + Date.now();
-				wrapped.span.dataset.markId = markId;
-				state.marks.push({
-					id: markId,
-					kind: 'underline',
-					ink: inkName,
-					anchor: `${wrapped.chunkId}+[0,${wrapped.text.length}]`,
-					text: wrapped.text,
+			const segments = wrapSelection('sub ' + inkAttr);
+			if (segments.length > 0) {
+				const baseTs = Date.now();
+				segments.forEach((seg, idx) => {
+					const markId = `m-${baseTs}-${idx}`;
+					seg.spans.forEach((part) => {
+						part.dataset.markId = markId;
+					});
+					state.marks.push({
+						id: markId,
+						kind: 'underline',
+						ink: inkName,
+						anchor: `${seg.chunkId}+[0,${seg.text.length}]`,
+						text: seg.text,
+					});
 				});
 				void persistReadingState();
 				announce('subrayado en tinta · <b>cuaderno de márgenes</b>');
@@ -176,15 +181,20 @@ export function initMarkActions(): void {
 			hideSelbar();
 			return;
 		}
-		const wrapped = wrapSelection('kw');
-		if (wrapped && wrapped.text) {
-			const t = wrapped.text;
-			wrapped.span.dataset.wordTerm = t;
+		const segments = wrapSelection('kw');
+		const first = segments[0];
+		if (first && first.text) {
+			const t = segments.map((s) => s.text).join(' ').trim();
+			segments.forEach((seg) => {
+				seg.spans.forEach((part) => {
+					part.dataset.wordTerm = t;
+				});
+			});
 			const short = t.length > 30 ? t.slice(0, 30) + '…' : t;
 			appendRailWordItem(t, true);
 			state.words.push({
 				term: t,
-				anchor: wrapped.chunkId,
+				anchor: first.chunkId,
 			});
 			void persistReadingState();
 			announce('◇ keyword · <b>' + escapeHtml(short) + '</b> → riel del capítulo');

@@ -62,6 +62,31 @@ export function parseTocChunk(text: string, options: ParseTocOptions = {}): Pars
 		.map((line) => line.trim())
 		.filter(Boolean);
 
+	// EPUB nav/NCX TOC chunks emit `Label\tpath/to/chapter.xhtml[#frag]`.
+	// Parse them into clean clickable TOC entries without leaking internal zip paths.
+	if (isTypedToc) {
+		const EPUB_HREF_LINE_RE =
+			/^(.+?)\t([^\t]*(?:\.(?:x?html?|xml)(?:#[^\s]*)?|#[^\s]+))$/i;
+		let epubHrefCount = 0;
+		const epubEntries: TocEntry[] = [];
+		let epubHeading: string | undefined;
+		for (const line of tabAwareLines) {
+			const match = EPUB_HREF_LINE_RE.exec(line);
+			if (match) {
+				epubHrefCount += 1;
+				const label = cleanTocLabel(match[1]);
+				if (label) {
+					epubEntries.push(withTocLevel({ label, page: 0, pageLabel: '' }));
+				}
+			} else if (epubEntries.length === 0 && !epubHeading && isStandaloneTocHeading(line)) {
+				epubHeading = line;
+			}
+		}
+		if (epubHrefCount > 0 && epubEntries.length > 0) {
+			return { heading: epubHeading, entries: epubEntries };
+		}
+	}
+
 	const hasAnyLeader =
 		trimmed.includes('..') ||
 		/\.\s+\./.test(trimmed) ||

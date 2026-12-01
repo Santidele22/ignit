@@ -325,7 +325,8 @@ export class BooksAdminService {
     query: { page?: number; q?: string; offset?: number; limit?: number } = {},
   ) {
     const book = await findBookOrFail(this.booksRepository, id);
-    const current = await this.loadReadingSidecar(book.id, 'current');
+    const fromIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
+    const current = fromIgb ?? (await this.loadReadingSidecar(book.id, 'current'));
     if (!current) {
       throw new NotFoundException('Este libro todavía no tiene lectura extraída');
     }

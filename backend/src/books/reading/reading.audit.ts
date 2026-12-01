@@ -27,8 +27,15 @@ const MOJIBAKE_RE =
   /(?:Ã[\u0080-\u00BF¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿]|Â[\u0080-\u00BF¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿]|â€[œ\u009D™˜¢¦€]|ï¿½)/;
 
 const HYPHEN_SPLIT_RE = /\p{L}{2,}-\s+\p{Ll}{2,}/u;
+const PAIRED_DASH_CLAUSE_RE =
+  /(?:^|[\s"«“'([])-[^-\n]{1,180}-(?=\s|[,.;:!?»”"')\]\n]|$)/gu;
 const SENTENCE_END_RE = /[.!?…:»"')\]]\s*$/;
 const LOWERCASE_START_RE = /^\p{Ll}/u;
+
+function hasHyphenLineBreak(text: string): boolean {
+  const withoutDialogueDashes = text.replace(PAIRED_DASH_CLAUSE_RE, ' ');
+  return HYPHEN_SPLIT_RE.test(withoutDialogueDashes);
+}
 
 function hasReplacementOrPua(text: string): boolean {
   for (const ch of text) {
@@ -113,7 +120,7 @@ export function auditReadingDocument(doc: BookReadingDocument): ReadingAuditIssu
       ) {
         return issues;
       }
-    } else if (chunk.type !== 'code' && HYPHEN_SPLIT_RE.test(text)) {
+    } else if (chunk.type !== 'code' && hasHyphenLineBreak(text)) {
       if (
         !push({
           chunkId: chunk.id,
