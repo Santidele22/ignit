@@ -329,4 +329,46 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
       reportsUpdated: 1,
     });
   });
+
+  it('authenticates via scoped IGNIT_TRIAGE_TOKEN for reports and book chunks', async () => {
+    const prev = process.env.IGNIT_TRIAGE_TOKEN;
+    const token = 'triage-secret-token-0123456789abcdef';
+    process.env.IGNIT_TRIAGE_TOKEN = token;
+    try {
+      await request(server())
+        .get('/admin/format-reports')
+        .set('Authorization', 'Bearer wrong-token')
+        .expect(401);
+
+      const listRes = await request(server())
+        .get('/admin/format-reports')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(listRes.body.total).toBe(1);
+
+      const patchRes = await request(server())
+        .patch('/admin/format-reports/10')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ status: 'in_progress', resolutionNote: 'Triage MCP reviewing' })
+        .expect(200);
+      expect(patchRes.body.status).toBe('in_progress');
+
+      const fixedRes = await request(server())
+        .patch('/admin/format-reports/10')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ status: 'fixed', resolutionNote: 'Fixed via MCP' })
+        .expect(200);
+      expect(fixedRes.body.resolvedBy).toBe('system:triage-mcp');
+
+      const chunksRes = await request(server())
+        .get('/admin/format-reports/books/777/chunks?page=1')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(chunksRes.body.bookId).toBe(777);
+      expect(Array.isArray(chunksRes.body.chunks)).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.IGNIT_TRIAGE_TOKEN;
+      else process.env.IGNIT_TRIAGE_TOKEN = prev;
+    }
+  });
 });

@@ -13,6 +13,10 @@ import type {
   RouteSessionUser,
   SessionReader,
 } from './session-reader.js';
+import {
+  ALLOW_TRIAGE_TOKEN_KEY,
+  resolveTriageSession,
+} from './triage-token.js';
 
 /**
  * Metadata key written by `@AllowAnonymous()` (and `@Public()`) in
@@ -55,7 +59,16 @@ export class RouteAuthGuard implements CanActivate {
       }
     >();
 
-    const session = await this.sessions.read(request.headers);
+    let session = await this.sessions.read(request.headers);
+    if (!session) {
+      const allowTriage = this.reflector.getAllAndOverride<boolean>(
+        ALLOW_TRIAGE_TOKEN_KEY,
+        [context.getHandler(), context.getClass()],
+      );
+      if (allowTriage) {
+        session = resolveTriageSession(request.headers);
+      }
+    }
     request.session = session ?? null;
     request.user = session?.user ?? null;
 

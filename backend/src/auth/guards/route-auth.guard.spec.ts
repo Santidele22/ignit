@@ -117,4 +117,99 @@ describe('RouteAuthGuard', () => {
   it('injects the session reader through the SESSION_READER token', () => {
     expect(SESSION_READER.description).toBe('SESSION_READER');
   });
+
+  describe('scoped triage bearer token', () => {
+    const validToken = 'triage-secret-token-0123456789abcdef';
+
+    it('accepts a valid Bearer token on @AllowTriageToken routes and assigns role "triage"', async () => {
+      const prev = process.env.IGNIT_TRIAGE_TOKEN;
+      process.env.IGNIT_TRIAGE_TOKEN = validToken;
+      try {
+        const reader: SessionReader = { read: vi.fn(async () => null) };
+        const guard = new RouteAuthGuard(
+          reflectorWith({ ALLOW_TRIAGE_TOKEN: true }),
+          reader,
+        );
+        const { context, request } = contextOf({
+          ...route,
+          method: 'GET',
+          headers: { authorization: `Bearer ${validToken}` },
+        });
+
+        await expect(guard.canActivate(context)).resolves.toBe(true);
+        expect(request.user).toMatchObject({
+          id: 'system:triage-mcp',
+          role: 'triage',
+        });
+      } finally {
+        if (prev === undefined) delete process.env.IGNIT_TRIAGE_TOKEN;
+        else process.env.IGNIT_TRIAGE_TOKEN = prev;
+      }
+    });
+
+    it('rejects even a valid triage token on routes without @AllowTriageToken', async () => {
+      const prev = process.env.IGNIT_TRIAGE_TOKEN;
+      process.env.IGNIT_TRIAGE_TOKEN = validToken;
+      try {
+        const reader: SessionReader = { read: vi.fn(async () => null) };
+        const guard = new RouteAuthGuard(reflectorWith({}), reader);
+        const { context } = contextOf({
+          ...route,
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${validToken}` },
+        });
+
+        await expect(guard.canActivate(context)).rejects.toThrow(
+          UnauthorizedException,
+        );
+      } finally {
+        if (prev === undefined) delete process.env.IGNIT_TRIAGE_TOKEN;
+        else process.env.IGNIT_TRIAGE_TOKEN = prev;
+      }
+    });
+
+    it('rejects wrong tokens or short/unset IGNIT_TRIAGE_TOKEN', async () => {
+      const prev = process.env.IGNIT_TRIAGE_TOKEN;
+      try {
+        const reader: SessionReader = { read: vi.fn(async () => null) };
+        const guard = new RouteAuthGuard(
+          reflectorWith({ ALLOW_TRIAGE_TOKEN: true }),
+          reader,
+        );
+
+        process.env.IGNIT_TRIAGE_TOKEN = validToken;
+        const wrong = contextOf({
+          ...route,
+          method: 'GET',
+          headers: { authorization: 'Bearer wrong-token-0123456789abcdef' },
+        });
+        await expect(guard.canActivate(wrong.context)).rejects.toThrow(
+          UnauthorizedException,
+        );
+
+        process.env.IGNIT_TRIAGE_TOKEN = 'too-short';
+        const shortEnv = contextOf({
+          ...route,
+          method: 'GET',
+          headers: { authorization: 'Bearer too-short' },
+        });
+        await expect(guard.canActivate(shortEnv.context)).rejects.toThrow(
+          UnauthorizedException,
+        );
+
+        delete process.env.IGNIT_TRIAGE_TOKEN;
+        const unsetEnv = contextOf({
+          ...route,
+          method: 'GET',
+          headers: { authorization: `Bearer ${validToken}` },
+        });
+        await expect(guard.canActivate(unsetEnv.context)).rejects.toThrow(
+          UnauthorizedException,
+        );
+      } finally {
+        if (prev === undefined) delete process.env.IGNIT_TRIAGE_TOKEN;
+        else process.env.IGNIT_TRIAGE_TOKEN = prev;
+      }
+    });
+  });
 });

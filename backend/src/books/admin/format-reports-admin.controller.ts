@@ -22,6 +22,7 @@ import {
 import { Roles } from '@thallesp/nestjs-better-auth';
 import type { Response } from 'express';
 import type { RouteSessionUser } from '../../auth/guards/session-reader.js';
+import { AllowTriageToken, TRIAGE_ROLE } from '../../auth/guards/triage-token.js';
 import { ApiAdminAuth } from '../../common/swagger/api-decorators.js';
 import { requireSessionUser } from '../lib/book-access.js';
 import { BooksAdminService } from './books-admin.service.js';
@@ -31,10 +32,12 @@ import { UpdateFormatReportDto } from './dto/update-format-report.dto.js';
 
 /**
  * Admin-only triage surface for Vigilia reader format/layout error reports.
+ * Also accepts the scoped `IGNIT_TRIAGE_TOKEN` Bearer credential (role `triage`).
  */
 @ApiTags('Admin · Format Reports')
 @Controller('admin/format-reports')
-@Roles(['admin'])
+@AllowTriageToken()
+@Roles(['admin', TRIAGE_ROLE])
 @ApiAdminAuth()
 export class FormatReportsAdminController {
   constructor(private readonly booksAdminService: BooksAdminService) {}
@@ -108,5 +111,41 @@ export class FormatReportsAdminController {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.send(buffer);
+  }
+
+  @Get('books/:bookId/chunks')
+  @ApiOperation({
+    summary: 'List reading.json chunks of a book for error triage (admin or triage token)',
+  })
+  @ApiParam({ name: 'bookId', type: Number })
+  @ApiOkResponse({ description: 'Paginated/filtered list of reading chunks' })
+  @ApiNotFoundResponse({ description: 'Book not found or no extracted reading.json' })
+  bookChunks(
+    @Param('bookId', ParseIntPipe) bookId: number,
+    @Query('page') page?: string,
+    @Query('q') q?: string,
+    @Query('offset') offset?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.booksAdminService.getReadingChunks(bookId, {
+      page: page ? Number(page) : undefined,
+      q,
+      offset: offset ? Number(offset) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Patch('books/:bookId/chunks')
+  @ApiOperation({
+    summary: 'Apply manual structural patches (reclassify, drop, merge) to reading.json (admin or triage token)',
+  })
+  @ApiParam({ name: 'bookId', type: Number })
+  @ApiOkResponse({ description: 'Summary of manual structural patches applied' })
+  @ApiNotFoundResponse({ description: 'Book not found or no extracted reading.json' })
+  patchBookChunks(
+    @Param('bookId', ParseIntPipe) bookId: number,
+    @Body() body: { patches?: unknown[] },
+  ) {
+    return this.booksAdminService.patchReadingChunks(bookId, body?.patches ?? []);
   }
 }
