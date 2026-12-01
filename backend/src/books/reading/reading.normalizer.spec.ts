@@ -251,4 +251,72 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
       text: 'En un lugar de la Mancha, de cuyo nombre no quiero acordarme.',
     });
   });
+
+  it('detects and repairs periodic duplicate-glyph PDF corruption without touching healthy text', () => {
+    const corrupted: BookReadingDocument = {
+      bookId: '62',
+      pdfPages: 20,
+      ocrPending: false,
+      extractorVersion: 7,
+      chunks: [
+        chunk({
+          id: 'p0002.0000',
+          page: 2,
+          type: 'heading',
+          level: 1,
+          text: 'APPLICACIOONES, SSERVICIOS Y PROCESOS DISTTRIBUIDDOS',
+        }),
+        chunk({
+          id: 'p0007.0037',
+          page: 7,
+          text: 'Coomo hemos mencionadoo, la principal motivación para construuir y utilizar ssistemas disstribuidos sse sustenta een la idea de compartir reecursos. La idea de recurrsos abarca desde un eleemento dee hardware -- impresorass, unidades de disco, memoria -, hhasta entidaddes de softwware - archivvos, bases dde datos, serrvicios, objetoos, elementoos multimediaa -.',
+        }),
+        chunk({
+          id: 'p0017.1052',
+          page: 17,
+          text: 'Ell modelo dee objetos disstribuidos, ppor su parte,, sigue el paaradigma dee la orientacción a objettos donde caada objeto pposee un esstado interno y un compportamiento que será ppuesto en ejecución antte la llegadaa de un mennsaje que lo requiera.',
+        }),
+        chunk({
+          id: 'p0020.1275',
+          page: 20,
+          text: 'Estableceer la dirección del socket t (IP, Nro. de puerto) que coorddinan una coleccción.',
+        }),
+      ],
+    };
+
+    const fixed = normalizeReadingDocument(corrupted);
+    expect(fixed.chunks[0].text).toBe('APLICACIONES, SERVICIOS Y PROCESOS DISTRIBUIDOS');
+    expect(fixed.chunks[1].text).toBe(
+      'Como hemos mencionado, la principal motivación para construir y utilizar sistemas distribuidos se sustenta en la idea de compartir recursos. La idea de recursos abarca desde un elemento de hardware -- impresoras, unidades de disco, memoria -, hasta entidades de software - archivos, bases de datos, servicios, objetos, elementos multimedia -.',
+    );
+    expect(fixed.chunks[2].text).toBe(
+      'El modelo de objetos distribuidos, por su parte, sigue el paradigma de la orientación a objetos donde cada objeto posee un estado interno y un comportamiento que será puesto en ejecución ante la llegada de un mensaje que lo requiera.',
+    );
+    expect(fixed.chunks[3].text).toBe(
+      'Establecer la dirección del socket (IP, Nro. de puerto) que coordinan una colección.',
+    );
+
+    // Healthy English and Spanish prose must stay untouched.
+    const healthy: BookReadingDocument = {
+      bookId: '63',
+      pdfPages: 10,
+      ocrPending: false,
+      extractorVersion: 7,
+      chunks: [
+        chunk({
+          id: 'p0001.0001',
+          page: 1,
+          text: 'The committee approved the bookkeeper class and the apple process running smoothly.',
+        }),
+        chunk({
+          id: 'p0002.0001',
+          page: 2,
+          text: 'El desarrollo de la dirección de correo electrónico permite leer y creer sin error.',
+        }),
+      ],
+    };
+    const healthyNorm = normalizeReadingDocument(healthy);
+    expect(healthyNorm.chunks[0].text).toBe(healthy.chunks[0].text);
+    expect(healthyNorm.chunks[1].text).toBe(healthy.chunks[1].text);
+  });
 });

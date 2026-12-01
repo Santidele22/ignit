@@ -20,10 +20,11 @@ import { findBookOrFail } from '../lib/book-lookup.js';
 import { loadBookFirewallReport } from '../lib/book-firewall-report.js';
 import { readingDeterministicJsonKey, readingJsonKey } from '../lib/book-sidecar-keys.js';
 import type { PdfFirewallReport } from '../pdf-firewall/pdf-firewall.types.js';
-import { readBookIgb1 } from '../igb/igb1.storage.js';
+import { persistBookIgb1, readBookIgb1 } from '../igb/igb1.storage.js';
 import { extractReadingFromPdf } from '../reading/book-reading.extractor.js';
 import { auditReadingDocument } from '../reading/reading.audit.js';
 import { extractReadingFromEpub } from '../reading/reading.epub.js';
+import { normalizeReadingDocument } from '../reading/reading.normalizer.js';
 import { detectBookFormat, detectBookFormatFromHeader } from '../pdf.util.js';
 import {
   readBookDeterministicReadingJson,
@@ -270,6 +271,45 @@ export class BooksAdminService {
     id: number,
   ): Promise<{ bookId: number; totalChunks: number } & AiRefinementSummary> {
     const book = await findBookOrFail(this.booksRepository, id);
+
+    // Books already migrated to IGB1 no longer store a raw PDF/EPUB binary:
+    // re-normalize the existing IGB1 reading document in place and persist back.
+    const isIgbOnly =
+      Boolean(book.filePath?.endsWith('.igb')) ||
+      (Boolean(book.igbPath) && (!book.filePath || book.filePath === book.igbPath));
+    if (isIgbOnly) {
+      const existingIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
+      if (!existingIgb || existingIgb.chunks.length === 0) {
+        throw new NotFoundException('Este libro IGB1 no tiene lectura extraída recuperable');
+      }
+      const normalized = normalizeReadingDocument(existingIgb);
+      const refined = await refineReadingDocument(normalized);
+      const finalDoc = refined.summary.applied ? refined.document : normalized;
+
+      const persisted = await persistBookIgb1(this.bookStorage, book, finalDoc);
+      book.igbPath = persisted.igbPath;
+      book.igbSize = persisted.igbSize;
+      book.contentTier = persisted.contentTier;
+      if (!book.filePath || book.filePath.endsWith('.igb')) {
+        book.filePath = persisted.igbPath;
+      }
+      await this.booksRepository.save(book);
+      await writeBookDeterministicReadingJson(book.id, normalized).catch(() => undefined);
+      await writeBookReadingJson(book.id, finalDoc).catch(() => undefined);
+      if (this.bookStorage.putJson) {
+        await this.bookStorage
+          .putJson(readingDeterministicJsonKey(book.id), normalized)
+          .catch(() => undefined);
+        await this.bookStorage.putJson(readingJsonKey(book.id), finalDoc).catch(() => undefined);
+      }
+
+      return {
+        bookId: book.id,
+        totalChunks: finalDoc.chunks.length,
+        ...refined.summary,
+      };
+    }
+
     if (!book.filePath) {
       throw new NotFoundException('Este libro no tiene un archivo guardado');
     }
@@ -620,10 +660,21 @@ export class BooksAdminService {
     resolvedReports: number;
     remainingIssues: number;
   }> {
+    const book = await findBookOrFail(this.booksRepository, bookId);
     const summary = await this.reextractReading(bookId);
-    const updatedDoc = await this.loadReadingSidecar(bookId, 'current');
+    const fromIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
+    const updatedDoc = fromIgb ?? (await this.loadReadingSidecar(bookId, 'current'));
     const remaining = updatedDoc ? auditReadingDocument(updatedDoc) : [];
     const remainingReasons = new Set(remaining.map((issue) => issue.reason));
+
+    if (summary.totalChunks === 0 || !updatedDoc || updatedDoc.chunks.length === 0) {
+      return {
+        bookId,
+        totalChunks: summary.totalChunks,
+        resolvedReports: 0,
+        remainingIssues: remaining.length,
+      };
+    }
 
     const repo = this.requireFormatReportsRepository();
     const activeReports = await repo.find({

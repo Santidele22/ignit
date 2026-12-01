@@ -180,6 +180,63 @@ describe('BooksAdminService', () => {
       ) as BookReadingDocument;
       expect(reading.chunks.some((chunk) => chunk.text.includes('Drogo'))).toBe(true);
     });
+
+    it('re-normalizes and persists IGB1-only books without dropping chunks', async () => {
+      const { persistBookIgb1, readBookIgb1 } = await import('../igb/igb1.storage.js');
+      const buffers = new Map<string, Buffer>();
+      const storage = {
+        strategy: 's3',
+        getJson,
+        putJson: vi.fn(async () => undefined),
+        putBuffer: vi.fn(async (key: string, buf: Buffer) => {
+          buffers.set(key, buf);
+        }),
+        getBuffer: vi.fn(async (key: string) => buffers.get(key) ?? null),
+        resolveDownload: vi.fn(async () => {
+          throw new Error('Should not download .igb as raw PDF');
+        }),
+      } as unknown as BookStorage;
+
+      const igbBook = bookRow({
+        id: 62,
+        ownerId: 'u1',
+        published: true,
+        contentTier: 'public_open',
+        filePath: 'books/public/62.igb',
+        igbPath: 'books/public/62.igb',
+      });
+      const persisted = await persistBookIgb1(storage, igbBook, {
+        bookId: '62',
+        pdfPages: 2,
+        ocrPending: false,
+        extractorVersion: 7,
+        chunks: [
+          {
+            id: 'p0002.0000',
+            page: 2,
+            offset: 0,
+            type: 'para',
+            text: 'Coomo hemos mencionadoo, la principal motivación para construuir y utilizar ssistemas disstribuidos sse sustenta een la idea de compartir reecursos, ppor su parte,, donde caada objeto pposee un esstado.',
+            mood: 'espera',
+            cues: [],
+          },
+        ],
+      });
+      igbBook.igbPath = persisted.igbPath;
+      igbBook.filePath = persisted.igbPath;
+
+      findOne = vi.fn(async () => igbBook);
+      service = new BooksAdminService(
+        { find, count, findOne, save } as unknown as Repository<Book>,
+        storage,
+      );
+
+      const result = await service.reextractReading(62);
+      expect(result.totalChunks).toBe(1);
+      const updated = await readBookIgb1(storage, igbBook);
+      expect(updated?.chunks[0].text).toContain('Como hemos mencionado');
+      expect(updated?.chunks[0].text).not.toContain('ssistemas');
+    });
   });
 
   afterEach(async () => {

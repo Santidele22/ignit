@@ -122,12 +122,114 @@ function mergeDropcapSeams(chunks: ReadingChunk[]): ReadingChunk[] {
  * enforces `frontmatter` -> `toc` -> `body` -> `backmatter` invariants so
  * Web, Desktop, and Mobile receive identical canonical chunks before `IGB1`.
  */
+const DUP_GLYPH_SIGNAL_RE =
+  /,,|([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])\1\1|(?:^|[\s"«“'([])(?:([A-DF-KM-Za-df-km-z])\2|LL[a-záéíóúüñ])|[A-Za-zÁÉÍÓÚÜÑáéíóúüñ](?:aa|bb|cc|dd|gg|hh|ii|jj|kk|mm|nn|pp|qq|rr|tt|uu|vv|ww|xx|yy)(?=$|[\s,.;:!?»”"')\]])/gu;
+
+const SPANISH_DOUBLE_WHITELIST_RE =
+  /cooper|coord|leer|creer|posee|provee|innov|inneg|inneces|innum|connot|perenn|solenn|bienn|alcoh|reemplaz|preexist|sobreest|microorg|antiinf|semiaut/i;
+
+const SPANISH_CC_WORDS_RE =
+  /(?:^|re|inter|trans|extr|abstr|satisf|fr|tr|atr|distr|red|co|pro|in)acci[oó]n|(?:dir|col|sel|prot|iny|proy|corr|insp|perf|el|l|s|f|obj|subj|def|ef|af|inf|con|det)ecci[oó]n|(?:d|f|fr|ad|pred|contrad|restr|conv|ev|affl)icci[oó]n|(?:c|p)occi[oó]n|(?:constr|prod|red|trad|introd|ind|ded|cond|sed|reprod|destr|instr|obstr)ucci[oó]n|acced|acces|accid|occiden|ecc/i;
+
+function hasDuplicateGlyphCorruption(chunks: readonly ReadingChunk[]): boolean {
+  let sampledChars = 0;
+  let signals = 0;
+  for (const chunk of chunks) {
+    if (chunk.type === 'code' || chunk.type === 'toc') continue;
+    const text = chunk.text ?? '';
+    if (!text) continue;
+    sampledChars += text.length;
+    const matches = text.match(DUP_GLYPH_SIGNAL_RE);
+    if (matches) signals += matches.length;
+    if (sampledChars >= 20_000) break;
+  }
+  if (sampledChars < 80) return false;
+  return signals >= 3 && (signals * 1000) / sampledChars >= 3;
+}
+
+function repairDuplicateGlyphsInWord(word: string): string {
+  // Collapse 3+ repeated letters first (preserve `cc` before e/i in Spanish words like `coleccción` -> `colección`).
+  let w = word.replace(/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])\1{2,}/g, (_match, ch: string) => {
+    const lower = ch.toLowerCase();
+    if (lower === 'c' && SPANISH_CC_WORDS_RE.test(word.replace(/c{3,}/gi, `${ch}${ch}`))) {
+      return `${ch}${ch}`;
+    }
+    return ch;
+  });
+
+  // Word-initial double (e.g. `ssistemas`, `ppor`, `dde`, `LLia`).
+  // Preserve legitimate Spanish `ll` + vowel (`llegada`, `llave`) unless uppercase `LL` + lowercase (`LLia`).
+  w = w.replace(
+    /^([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])\1(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/u,
+    (match, ch: string, offset: number, full: string) => {
+      const rest = full.slice(offset + 2);
+      if (
+        ch.toLowerCase() === 'l' &&
+        /^[aeiouáéíóú]/i.test(rest) &&
+        !(ch === 'L' && /^[a-záéíóú]/.test(rest))
+      ) {
+        return match;
+      }
+      return ch;
+    },
+  );
+
+  // Word-final double (e.g. `Unn`, `Laa`, `Ell`, `dee`, `mencionadoo`, `multimediaa`, `impresorass`).
+  // Preserve `posee`, `lee`, `cree`, `provee`.
+  w = w.replace(/([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])\1$/u, (match, ch: string) => {
+    if (ch.toLowerCase() === 'e' && /(?:pos|l|cr|prov)ee$/i.test(w)) {
+      return match;
+    }
+    return ch;
+  });
+
+  // Internal doubles: collapse everything except legitimate Spanish `rr` (between vowels), `ll` (before vowel),
+  // `cc` (in valid Spanish cc stems), and whitelisted `ee`/`oo`/`nn` stems.
+  w = w.replace(
+    /([A-Za-zÁÉÍÓÚÜÑáéíóúüñ])\1/gu,
+    (match, ch: string, offset: number, full: string) => {
+      const lower = ch.toLowerCase();
+      const before = offset > 0 ? full[offset - 1] : '';
+      const after = offset + 2 < full.length ? full[offset + 2] : '';
+
+      if (lower === 'r' && /[aeiouáéíóú]/i.test(before) && /[aeiouáéíóú]/i.test(after)) {
+        return match;
+      }
+      if (lower === 'l' && /[aeiouáéíóú]/i.test(after)) {
+        return match;
+      }
+      if (lower === 'c' && /[eiéí]/i.test(after) && SPANISH_CC_WORDS_RE.test(full)) {
+        return match;
+      }
+      if ((lower === 'e' || lower === 'o' || lower === 'n') && SPANISH_DOUBLE_WHITELIST_RE.test(full)) {
+        return match;
+      }
+      return ch;
+    },
+  );
+
+  return w;
+}
+
+function repairDuplicateGlyphsInText(text: string): string {
+  let out = text
+    .replace(/,{2,}/g, ',')
+    .replace(/;{2,}/g, ';')
+    .replace(/:{2,}/g, ':')
+    // Detached trailing duplicate letter (e.g. `socket t (IP` -> `socket (IP`).
+    .replace(/(\p{L}{3,})(\p{Ll}) \2(?=\s|[,.;:!?)\]]|$)/gu, '$1$2');
+
+  out = out.replace(/\p{L}+/gu, (word) => repairDuplicateGlyphsInWord(word));
+  return out;
+}
+
 export function normalizeReadingDocument(
   doc: BookReadingDocument,
   _bookMeta?: { title?: string; author?: string } | null,
 ): BookReadingDocument {
   const totalPages = Math.max(1, doc.pdfPages);
   const preMergedChunks = mergeDropcapSeams(doc.chunks);
+  const duplicateGlyphCorrupted = hasDuplicateGlyphCorruption(preMergedChunks);
   const outChunks: ReadingChunk[] = [];
   let zone: ReadingZone = preMergedChunks[0] && preMergedChunks[0].page > 10 ? 'body' : 'frontmatter';
   let tocHeadingPage: number | null = null;
@@ -146,6 +248,10 @@ export function normalizeReadingDocument(
             raw.type === 'verse'
           ? raw.text.replace(/\r\n?/g, '\n').trim()
           : stripInlineArtifacts(raw.text);
+
+    if (duplicateGlyphCorrupted && raw.type !== 'code') {
+      text = repairDuplicateGlyphsInText(text);
+    }
 
     if (raw.type === 'heading' || raw.type === 'para') {
       text = stripFrontmatterIconPrefix(text, raw.page);
