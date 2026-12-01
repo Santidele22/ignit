@@ -38,7 +38,7 @@
 - `T2` (`S2`) [inline] `done` — Upgrade `renderFlowSvg` in `web/src/features/book/lib/diagram.ts` (dynamic widths/gaps, label pills, curved non-adjacent arcs, auto-TB) + `chunk.items` glyph repair in `reading.normalizer.ts` + tests (`diagram.test.ts` 5/5, `reading.normalizer.spec.ts` 6/6)
 - `T3` (`S3a`, `S3b`) [inline] `done` — Fix false `<thead>` promotion in `reading.epub.ts` & `displayItems.ts` + add bilingual glossary table detector + tests (`reading.epub.spec.ts` 20/20, `reading.normalizer.spec.ts` 7/7, `displayItems.test.ts` 11/11)
 - `T4` (`S3c`, `S3d`) [inline] `done` — Add PDF aligned-column table detection + `set_table` patch in backend & `ignit-triage` MCP + tests (`reading.pdfjs.spec.ts` 5/5, `reading.normalizer.spec.ts` 8/8, `mcp.test.mjs` 5/5)
-- `T5` (`S1–S3`) [inline] `in_progress` — Full backend, web, and MCP verification + live spot-check on `#9` (`Figura 1`) and `#87` (*Bate-Papo*)
+- `T5` (`S1–S3`) [inline] `done` — Full backend (`64/64`, `495/495`, lint 0, build OK), web (`61/61`, `390/390`), and MCP (`5/5`) verification green on `feat/vigilia-diagrams-tables-v2` (ready to merge/deploy for live spot-check on `#9` & `#87`).
 
 ## Log
 
