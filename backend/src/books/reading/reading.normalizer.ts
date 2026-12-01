@@ -223,6 +223,24 @@ function repairDuplicateGlyphsInText(text: string): string {
   return out;
 }
 
+function detectBilingualGlossaryTable(text: string): string[][] | null {
+  if (!text.includes('–') && !text.includes('—')) return null;
+  // Match `term – translation` pairs separated by whitespace when multiple pairs appear in one block.
+  const PAIR_RE = /([^\n–—]+?)\s+[–—]\s+([^\n–—]+?)(?=\s+[^\n–—\s][^\n–—]*?\s+[–—]\s+|$)/gu;
+  const rows: string[][] = [];
+  let match: RegExpExecArray | null;
+  while ((match = PAIR_RE.exec(text)) !== null) {
+    const left = match[1].trim();
+    const right = match[2].trim();
+    if (!left || !right || left.length > 60 || right.length > 60) continue;
+    // Skip dialogue/inciso clauses with punctuation or > 5 words on either side
+    if (/[«»"“”?!]/.test(left) || /[«»"“”?!]/.test(right)) continue;
+    if (left.split(/\s+/).length > 5 || right.split(/\s+/).length > 6) continue;
+    rows.push([left, right]);
+  }
+  return rows.length >= 3 ? rows : null;
+}
+
 export function normalizeReadingDocument(
   doc: BookReadingDocument,
   _bookMeta?: { title?: string; author?: string } | null,
@@ -293,6 +311,18 @@ export function normalizeReadingDocument(
 
     let type = raw.type;
     let level = raw.level;
+    let headers = raw.headers;
+    let rows = raw.rows;
+
+    if (type === 'para' && zone !== 'toc') {
+      const glossaryRows = detectBilingualGlossaryTable(text);
+      if (glossaryRows) {
+        type = 'table';
+        headers = undefined;
+        rows = glossaryRows;
+        text = glossaryRows.map((r) => r.join('\t')).join('\n');
+      }
+    }
 
     // 1. Zone transitions
     if (totalPages >= 10 && raw.page >= totalPages - 2 && BACKMATTER_HEADING_RE.test(text)) {
@@ -455,11 +485,15 @@ export function normalizeReadingDocument(
       type,
       text,
       zone,
+      ...(headers !== undefined ? { headers } : {}),
+      ...(rows !== undefined ? { rows } : {}),
       ...(duplicateGlyphCorrupted && raw.items
         ? { items: raw.items.map((item) => repairDuplicateGlyphsInText(item)) }
         : {}),
       ...(text !== raw.text ? { runs: undefined } : {}),
     };
+    if (headers === undefined) delete nextChunk.headers;
+    if (rows === undefined) delete nextChunk.rows;
     if (
       (type === 'para' || type === 'quote') &&
       raw.runs &&

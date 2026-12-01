@@ -328,4 +328,39 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
     expect(healthyNorm.chunks[0].text).toBe(healthy.chunks[0].text);
     expect(healthyNorm.chunks[1].text).toBe(healthy.chunks[1].text);
   });
+
+  it('converts bilingual glossary prose blocks into headerless 2-column tables without touching normal prose', () => {
+    const doc: BookReadingDocument = {
+      bookId: '87',
+      pdfPages: 20,
+      ocrPending: false,
+      extractorVersion: 7,
+      chunks: [
+        chunk({
+          id: 'p0018.0001',
+          page: 18,
+          type: 'para',
+          text: 'antiga – old formando – graduating atualmente – currently desfile – parade com destaque – featuring',
+        }),
+        chunk({
+          id: 'p0018.0002',
+          page: 18,
+          type: 'para',
+          text: '"Sin duda –dicen ellos– esta noche lo deben de haber alzado y llevado a alguna parte."',
+        }),
+      ],
+    };
+
+    const normalized = normalizeReadingDocument(doc);
+    expect(normalized.chunks[0].type).toBe('table');
+    expect(normalized.chunks[0].headers).toBeUndefined();
+    expect(normalized.chunks[0].rows).toEqual([
+      ['antiga', 'old'],
+      ['formando', 'graduating'],
+      ['atualmente', 'currently'],
+      ['desfile', 'parade'],
+      ['com destaque', 'featuring'],
+    ]);
+    expect(normalized.chunks[1].type).toBe('para');
+  });
 });

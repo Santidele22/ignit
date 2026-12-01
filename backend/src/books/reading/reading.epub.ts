@@ -376,6 +376,8 @@ interface EpubBlock {
   runs?: ReadingInlineRun[];
   ordered?: boolean;
   items?: string[];
+  headers?: string[];
+  rows?: string[][];
   align?: 'left' | 'center' | 'right';
 }
 
@@ -429,6 +431,9 @@ function walkElement(element: MiniElement, out: EpubBlock[]): void {
     case 'ul':
     case 'ol':
       pushList(element, out);
+      return;
+    case 'table':
+      pushTable(element, out);
       return;
     case 'figcaption':
       pushText(out, 'caption', runsText(inlineRuns(element.children)));
@@ -577,6 +582,50 @@ function pushList(element: MiniElement, out: EpubBlock[]): void {
     text: items.join('\n'),
     ordered: element.tag === 'ol',
     items,
+  });
+}
+
+function pushTable(element: MiniElement, out: EpubBlock[]): void {
+  const rows: string[][] = [];
+  let headers: string[] | undefined;
+
+  const collectRows = (node: MiniNode, inThead: boolean): void => {
+    if (typeof node === 'string') return;
+    if (node.tag === 'tr') {
+      const cells: string[] = [];
+      let allTh = true;
+      for (const child of node.children) {
+        if (typeof child === 'string') continue;
+        if (child.tag === 'th' || child.tag === 'td') {
+          if (child.tag !== 'th') allTh = false;
+          const cellText = runsText(inlineRuns(child.children)).replace(/\s+/g, ' ').trim();
+          cells.push(cellText);
+        }
+      }
+      if (cells.some((c) => c.length > 0)) {
+        if (!headers && rows.length === 0 && (inThead || allTh)) {
+          headers = cells;
+        } else {
+          rows.push(cells);
+        }
+      }
+      return;
+    }
+    const nextThead = inThead || node.tag === 'thead';
+    for (const child of node.children) {
+      collectRows(child, nextThead);
+    }
+  };
+
+  collectRows(element, false);
+  const allTextRows = [...(headers ? [headers] : []), ...rows];
+  if (allTextRows.length === 0) return;
+
+  out.push({
+    type: 'table',
+    text: allTextRows.map((r) => r.join('\t')).join('\n'),
+    ...(headers ? { headers } : {}),
+    rows,
   });
 }
 
@@ -863,6 +912,8 @@ function buildChunks(blocks: readonly EpubBlock[]): ReadingChunk[] {
     if (block.runs !== undefined) chunk.runs = block.runs;
     if (block.ordered !== undefined) chunk.ordered = block.ordered;
     if (block.items !== undefined) chunk.items = block.items;
+    if (block.headers !== undefined) chunk.headers = block.headers;
+    if (block.rows !== undefined) chunk.rows = block.rows;
     if (block.align && block.align !== 'left') chunk.align = block.align;
 
     chunks.push(chunk);

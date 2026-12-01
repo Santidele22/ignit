@@ -307,18 +307,21 @@ export function prepareBookDisplayItems(
 							.split('\n')
 							.map((line) => line.split(/\t|\s*\|\s*/).map((cell) => cell.trim()).filter(Boolean))
 							.filter((row) => row.length > 0);
-			const headers =
-				chunk.headers && chunk.headers.length > 0
-					? chunk.headers
-					: parsedRows.length > 1
-						? parsedRows[0]
-						: [];
-			const rows =
-				chunk.headers && chunk.headers.length > 0
-					? parsedRows
-					: parsedRows.length > 1
-						? parsedRows.slice(1)
-						: parsedRows;
+			const firstRowLooksLikeData =
+				parsedRows.length > 1 &&
+				parsedRows[0].some((cell) => /\s[–—=]\s/.test(cell) || cell.length > 48);
+			const hasExplicitHeaders = Boolean(chunk.headers && chunk.headers.length > 0);
+			const promoteFirstRow = !hasExplicitHeaders && parsedRows.length > 1 && !firstRowLooksLikeData;
+			const headers = hasExplicitHeaders
+				? chunk.headers!
+				: promoteFirstRow
+					? parsedRows[0]
+					: [];
+			const rows = hasExplicitHeaders
+				? parsedRows
+				: promoteFirstRow
+					? parsedRows.slice(1)
+					: parsedRows;
 			items.push({
 				kind: 'table',
 				chunkId: chunk.id,

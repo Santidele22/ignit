@@ -381,4 +381,33 @@ describe('reading.epub legibility gate', () => {
       ['verse', 'En el principio era el verso'],
     ]);
   });
+
+  it('extracts HTML tables with real th headers vs headerless td rows without false header promotion', async () => {
+    const buffer = await buildEpubBuffer({
+      xhtml: xhtml(`
+        <table>
+          <thead><tr><th>Pronombre</th><th>Verbo</th></tr></thead>
+          <tbody><tr><td>Eu</td><td>faço</td></tr><tr><td>Você</td><td>faz</td></tr></tbody>
+        </table>
+        <table>
+          <tr><td>Sim – Yes</td><td>quando – when</td></tr>
+          <tr><td>Não – No</td><td>fazer – to do</td></tr>
+        </table>
+      `),
+    });
+
+    const { document } = await extractReadingFromEpub(9, buffer);
+    const tables = document.chunks.filter((c) => c.type === 'table');
+    expect(tables).toHaveLength(2);
+    expect(tables[0].headers).toEqual(['Pronombre', 'Verbo']);
+    expect(tables[0].rows).toEqual([
+      ['Eu', 'faço'],
+      ['Você', 'faz'],
+    ]);
+    expect(tables[1].headers).toBeUndefined();
+    expect(tables[1].rows).toEqual([
+      ['Sim – Yes', 'quando – when'],
+      ['Não – No', 'fazer – to do'],
+    ]);
+  });
 });

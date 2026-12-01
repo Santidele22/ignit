@@ -344,4 +344,28 @@ describe('display item helpers', () => {
 			footnoteRef: '1',
 		});
 	});
+
+	it('does not promote row 0 to thead when a headerless table contains bilingual data rows', () => {
+		const prepared = prepareBookDisplayItems(
+			[
+				makeChunk({
+					id: 'p0078.0895',
+					type: 'table',
+					page: 78,
+					text: 'Sim – Yes\tquando – when\tuma vez por semana – once a week\nNão – No\tfazer – to make/to do\tduas vezes por semana – twice a week',
+				}),
+			],
+			100,
+		);
+
+		expect(prepared.items).toHaveLength(1);
+		expect(prepared.items[0]).toMatchObject({
+			kind: 'table',
+			headers: [],
+			rows: [
+				['Sim – Yes', 'quando – when', 'uma vez por semana – once a week'],
+				['Não – No', 'fazer – to make/to do', 'duas vezes por semana – twice a week'],
+			],
+		});
+	});
 });
