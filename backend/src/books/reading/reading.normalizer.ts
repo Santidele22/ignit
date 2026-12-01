@@ -223,6 +223,26 @@ function repairDuplicateGlyphsInText(text: string): string {
   return out;
 }
 
+function detectAlignedTabTable(rawText: string): string[][] | null {
+  if (!rawText.includes('\t')) return null;
+  const lines = rawText
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 3) return null;
+  const rows = lines.map((line) =>
+    line
+      .split('\t')
+      .map((cell) => cell.replace(/\s+/g, ' ').trim())
+      .filter((cell) => cell.length > 0),
+  );
+  const firstCols = rows[0].length;
+  if (firstCols < 2 || firstCols > 6) return null;
+  if (!rows.every((r) => r.length === firstCols)) return null;
+  return rows;
+}
+
 function detectBilingualGlossaryTable(text: string): string[][] | null {
   if (!text.includes('–') && !text.includes('—')) return null;
   // Match `term – translation` pairs separated by whitespace when multiple pairs appear in one block.
@@ -315,7 +335,8 @@ export function normalizeReadingDocument(
     let rows = raw.rows;
 
     if (type === 'para' && zone !== 'toc') {
-      const glossaryRows = detectBilingualGlossaryTable(text);
+      const tabRows = detectAlignedTabTable(raw.text);
+      const glossaryRows = tabRows ?? detectBilingualGlossaryTable(text);
       if (glossaryRows) {
         type = 'table';
         headers = undefined;

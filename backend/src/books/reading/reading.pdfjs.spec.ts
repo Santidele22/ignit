@@ -54,4 +54,15 @@ describe('reading.pdfjs', () => {
 
     expect(text).toBe('bookkeeper class');
   });
+
+  it('preserves tab column separators for wide horizontal gaps in PDF tables', () => {
+    const text = groupTextItemsIntoPageText([
+      { str: 'Sim – Yes', width: 55, transform: [12, 0, 0, 12, 72, 700], hasEOL: false },
+      { str: 'quando – when', width: 80, transform: [12, 0, 0, 12, 220, 700], hasEOL: true },
+      { str: 'Não – No', width: 52, transform: [12, 0, 0, 12, 72, 684], hasEOL: false },
+      { str: 'fazer – to do', width: 72, transform: [12, 0, 0, 12, 220, 684], hasEOL: true },
+    ]);
+
+    expect(text).toBe('Sim – Yes\tquando – when\nNão – No\tfazer – to do');
+  });
 });

@@ -66,12 +66,20 @@ function assemblePdfJsLine(items: readonly PositionedItem[]): string {
         }
       }
 
+      const needsTab =
+        prevItem.width > 0 &&
+        gap >= Math.max(16, fontSize * 1.5) &&
+        !/\s$/.test(out) &&
+        !/^\s/.test(text);
       const needsSpace =
-        prevItem.width > 0
+        !needsTab &&
+        (prevItem.width > 0
           ? gap > Math.max(1.2, fontSize * 0.14) && !/\s$/.test(out) && !/^\s/.test(text)
-          : !/\s$/.test(out) && !/^\s/.test(text);
+          : !/\s$/.test(out) && !/^\s/.test(text));
 
-      if (needsSpace) {
+      if (needsTab) {
+        out += '\t';
+      } else if (needsSpace) {
         out += ' ';
       }
     }
@@ -80,7 +88,7 @@ function assemblePdfJsLine(items: readonly PositionedItem[]): string {
     prev = item;
   }
 
-  return out.replace(/[ \t]+/g, ' ').trim();
+  return out.replace(/ +/g, ' ').trim();
 }
 
 export function groupTextItemsIntoPageText(items: unknown[]): string {

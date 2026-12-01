@@ -112,6 +112,23 @@ export function validateRefinerPatches(rawPatches: unknown): RefinerPatch[] {
       const diagram = validateDiagramSpec(rec.diagram);
       if (!diagram) continue;
       patches.push({ op: 'set_diagram', id, diagram });
+    } else if (op === 'set_table') {
+      if (!Array.isArray(rec.rows) || rec.rows.length === 0 || rec.rows.length > 60) continue;
+      const rows: string[][] = [];
+      let validRows = true;
+      for (const rawRow of rec.rows) {
+        if (!Array.isArray(rawRow) || rawRow.length === 0 || rawRow.length > 10) {
+          validRows = false;
+          break;
+        }
+        rows.push(rawRow.map((cell) => String(cell ?? '').replace(/\s+/g, ' ').trim().slice(0, 240)));
+      }
+      if (!validRows) continue;
+      let headers: string[] | undefined;
+      if (Array.isArray(rec.headers) && rec.headers.length > 0 && rec.headers.length <= 10) {
+        headers = rec.headers.map((cell) => String(cell ?? '').replace(/\s+/g, ' ').trim().slice(0, 120));
+      }
+      patches.push({ op: 'set_table', id, ...(headers ? { headers } : {}), rows });
     }
   }
 
@@ -139,6 +156,7 @@ export function applyRefinementPatches(
 
   const reclassifyById = new Map<string, Extract<RefinerPatch, { op: 'reclassify' }>>();
   const setDiagramById = new Map<string, Extract<RefinerPatch, { op: 'set_diagram' }>>();
+  const setTableById = new Map<string, Extract<RefinerPatch, { op: 'set_table' }>>();
   const mergeIds = new Set<string>();
   const dropById = new Map<string, string>();
   const recommendById = new Map<string, string>();
@@ -148,6 +166,7 @@ export function applyRefinementPatches(
   for (const patch of patches) {
     if (patch.op === 'reclassify') reclassifyById.set(patch.id, patch);
     else if (patch.op === 'set_diagram' && !enforceSafetyLimits) setDiagramById.set(patch.id, patch);
+    else if (patch.op === 'set_table' && !enforceSafetyLimits) setTableById.set(patch.id, patch);
     else if (patch.op === 'merge') mergeIds.add(patch.id);
     else if (patch.op === 'drop') {
       dropById.set(patch.id, patch.reason ?? 'Ruido de maquetación o conversión');
@@ -226,6 +245,26 @@ export function applyRefinementPatches(
     if (diagramPatch) {
       working.type = 'diagram';
       working.text = JSON.stringify(diagramPatch.diagram);
+      delete working.level;
+      delete working.runs;
+      reclassified += 1;
+    }
+
+    const tablePatch = setTableById.get(working.id);
+    if (tablePatch) {
+      working.type = 'table';
+      if (tablePatch.headers && tablePatch.headers.length > 0) {
+        working.headers = tablePatch.headers;
+      } else {
+        delete working.headers;
+      }
+      working.rows = tablePatch.rows;
+      working.text = [
+        ...(tablePatch.headers && tablePatch.headers.length > 0 ? [tablePatch.headers] : []),
+        ...tablePatch.rows,
+      ]
+        .map((r) => r.join('\t'))
+        .join('\n');
       delete working.level;
       delete working.runs;
       reclassified += 1;

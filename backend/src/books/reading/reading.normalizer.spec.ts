@@ -363,4 +363,29 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
     ]);
     expect(normalized.chunks[1].type).toBe('para');
   });
+
+  it('converts tab-aligned multi-line PDF/EPUB blocks into table chunks', () => {
+    const doc: BookReadingDocument = {
+      bookId: '87',
+      pdfPages: 20,
+      ocrPending: false,
+      extractorVersion: 7,
+      chunks: [
+        chunk({
+          id: 'p0010.0001',
+          page: 10,
+          type: 'para',
+          text: 'Eu\tfaço\nVocê\tfaz\nNós\tfazemos',
+        }),
+      ],
+    };
+
+    const normalized = normalizeReadingDocument(doc);
+    expect(normalized.chunks[0].type).toBe('table');
+    expect(normalized.chunks[0].rows).toEqual([
+      ['Eu', 'faço'],
+      ['Você', 'faz'],
+      ['Nós', 'fazemos'],
+    ]);
+  });
 });

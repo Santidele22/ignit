@@ -49,6 +49,13 @@ export type RefinerSetDiagramPatch = {
   diagram: DiagramSpec;
 };
 
+export type RefinerSetTablePatch = {
+  op: 'set_table';
+  id: string;
+  headers?: string[];
+  rows: string[][];
+};
+
 export type RefinerPatch =
   | RefinerReclassifyPatch
   | RefinerMergePatch
@@ -56,7 +63,8 @@ export type RefinerPatch =
   | RefinerRecommendDropPatch
   | RefinerSplitPatch
   | RefinerFlagCorruptPatch
-  | RefinerSetDiagramPatch;
+  | RefinerSetDiagramPatch
+  | RefinerSetTablePatch;
 
 export type RefinementResult = {
   document: BookReadingDocument;

@@ -92,7 +92,7 @@ export const TOOLS = [
   {
     name: 'patch_book_chunks',
     description:
-      'Apply manual structural patches (reclassify, drop, merge, set_diagram) to a book reading document (persists to IGB1 when applicable).',
+      'Apply manual structural patches (reclassify, drop, merge, set_diagram, set_table) to a book reading document (persists to IGB1 when applicable).',
     inputSchema: {
       type: 'object',
       required: ['bookId', 'patches'],
@@ -105,15 +105,17 @@ export const TOOLS = [
             type: 'object',
             required: ['op', 'id'],
             properties: {
-              op: { type: 'string', enum: ['reclassify', 'drop', 'merge', 'set_diagram'] },
+              op: { type: 'string', enum: ['reclassify', 'drop', 'merge', 'set_diagram', 'set_table'] },
               id: { type: 'string' },
               type: {
                 type: 'string',
-                enum: ['para', 'heading', 'quote', 'list', 'code', 'caption', 'diagram', 'footnote'],
+                enum: ['para', 'heading', 'quote', 'list', 'code', 'caption', 'table', 'diagram', 'footnote'],
               },
               level: { type: 'integer', enum: [1, 2, 3] },
               reason: { type: 'string' },
               diagram: { type: 'object' },
+              headers: { type: 'array', items: { type: 'string' } },
+              rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
             },
           },
         },

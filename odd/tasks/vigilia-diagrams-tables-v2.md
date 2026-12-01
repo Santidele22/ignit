@@ -37,8 +37,8 @@
 - `T1` (`S1`) [inline] `done` — Add deterministic `missing_diagram` detector in `reading.audit.ts` + tests (`reading.audit.spec.ts` 7/7)
 - `T2` (`S2`) [inline] `done` — Upgrade `renderFlowSvg` in `web/src/features/book/lib/diagram.ts` (dynamic widths/gaps, label pills, curved non-adjacent arcs, auto-TB) + `chunk.items` glyph repair in `reading.normalizer.ts` + tests (`diagram.test.ts` 5/5, `reading.normalizer.spec.ts` 6/6)
 - `T3` (`S3a`, `S3b`) [inline] `done` — Fix false `<thead>` promotion in `reading.epub.ts` & `displayItems.ts` + add bilingual glossary table detector + tests (`reading.epub.spec.ts` 20/20, `reading.normalizer.spec.ts` 7/7, `displayItems.test.ts` 11/11)
-- `T4` (`S3c`, `S3d`) [inline] `in_progress` — Add PDF aligned-column table detection + `set_table` patch in backend & `ignit-triage` MCP + tests
-- `T5` (`S1–S3`) [inline] `pending` — Full backend, web, and MCP verification + live spot-check on `#9` (`Figura 1`) and `#87` (*Bate-Papo*)
+- `T4` (`S3c`, `S3d`) [inline] `done` — Add PDF aligned-column table detection + `set_table` patch in backend & `ignit-triage` MCP + tests (`reading.pdfjs.spec.ts` 5/5, `reading.normalizer.spec.ts` 8/8, `mcp.test.mjs` 5/5)
+- `T5` (`S1–S3`) [inline] `in_progress` — Full backend, web, and MCP verification + live spot-check on `#9` (`Figura 1`) and `#87` (*Bate-Papo*)
 
 ## Log
 

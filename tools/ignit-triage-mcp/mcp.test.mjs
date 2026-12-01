@@ -145,7 +145,18 @@ describe('ignit-triage-mcp', () => {
       method: 'tools/call',
       params: {
         name: 'patch_book_chunks',
-        arguments: { bookId: 7, patches: [{ op: 'drop', id: 'c-3-1' }] },
+        arguments: {
+          bookId: 7,
+          patches: [
+            { op: 'drop', id: 'c-3-1' },
+            {
+              op: 'set_table',
+              id: 'c-3-2',
+              headers: ['Pronombre', 'Verbo'],
+              rows: [['Eu', 'faço']],
+            },
+          ],
+        },
       },
     });
     assert.equal(JSON.parse(patch.result.content[0].text).dropped, 1);
