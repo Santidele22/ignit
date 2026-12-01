@@ -133,4 +133,46 @@ describe('auditReadingDocument (Phase 2 deterministic auditor)', () => {
 
     expect(res).toEqual([]);
   });
+
+  it('flags unconverted figure captions as missing_diagram while skipping converted diagrams and UI/plot captures', () => {
+    const res = auditReadingDocument(
+      doc([
+        chunk({
+          id: 'c-1-1',
+          page: 1,
+          type: 'caption',
+          text: 'Fig. 13. Mecanismo de Comunicación por Socket',
+        }),
+        chunk({
+          id: 'c-2-1',
+          page: 2,
+          type: 'para',
+          text: 'Figure 3.1: Diagram of the address translation process.',
+        }),
+        chunk({
+          id: 'c-3-1',
+          page: 3,
+          type: 'diagram',
+          text: '{"kind":"flow","nodes":[{"id":"a","label":"A"},{"id":"b","label":"B"}],"edges":[{"from":"a","to":"b"}]}',
+        }),
+        chunk({
+          id: 'c-4-1',
+          page: 4,
+          type: 'caption',
+          text: 'Fig. 56. Captura de pantalla de Google Drive',
+        }),
+        chunk({
+          id: 'c-5-1',
+          page: 5,
+          type: 'para',
+          text: 'Figure 7.1: Average miss penalty as a function of array size and stride.',
+        }),
+      ]),
+    );
+
+    expect(res.map((i) => [i.chunkId, i.reason, i.rule])).toEqual([
+      ['c-1-1', 'missing_content', 'missing_diagram'],
+      ['c-2-1', 'missing_content', 'missing_diagram'],
+    ]);
+  });
 });

@@ -12,7 +12,8 @@ export type AuditRuleId =
   | 'split_code_block'
   | 'overlong_heading'
   | 'repeated_running_header'
-  | 'unmerged_cross_page_sentence';
+  | 'unmerged_cross_page_sentence'
+  | 'missing_diagram';
 
 export interface ReadingAuditIssue {
   chunkId: string;
@@ -31,6 +32,9 @@ const PAIRED_DASH_CLAUSE_RE =
   /(?:^|[\s"«“'([])-[^-\n]{1,180}-(?=\s|[,.;:!?»”"')\]\n]|$)/gu;
 const SENTENCE_END_RE = /[.!?…:»"')\]]\s*$/;
 const LOWERCASE_START_RE = /^\p{Ll}/u;
+const FIGURE_CAPTION_RE = /^(?:Fig\.|Figura|Figure|Diagrama|Esquema)\s+\d+/i;
+const FIGURE_NEGATIVE_RE =
+  /(?:captura de pantalla|screenshot|\bwindow\b|\bdialog\b|\bgnome\b|\bprofiling\b|\bplot\b|\bgraph\b|\bchart\b|as a function of)/i;
 
 function hasHyphenLineBreak(text: string): boolean {
   const withoutDialogueDashes = text.replace(PAIRED_DASH_CLAUSE_RE, ' ');
@@ -199,6 +203,25 @@ export function auditReadingDocument(doc: BookReadingDocument): ReadingAuditIssu
           rule: 'unmerged_cross_page_sentence',
           excerpt: makeExcerpt(`${prev.text.slice(-160)} … ${text.slice(0, 160)}`),
           description: `Párrafo cortado entre las páginas ${prev.page} y ${chunk.page} sin unir.`,
+        })
+      ) {
+        return issues;
+      }
+    }
+
+    if (
+      (chunk.type === 'caption' || (chunk.type === 'para' && text.trim().length <= 240)) &&
+      FIGURE_CAPTION_RE.test(text.trim()) &&
+      !FIGURE_NEGATIVE_RE.test(text)
+    ) {
+      if (
+        !push({
+          chunkId: chunk.id,
+          page: chunk.page,
+          reason: 'missing_content',
+          rule: 'missing_diagram',
+          excerpt: makeExcerpt(text),
+          description: 'Posible diagrama o figura sin convertir a diagrama interactivo.',
         })
       ) {
         return issues;
