@@ -245,84 +245,235 @@ function renderSequenceSvg(spec: SequenceDiagramSpec, idPrefix: string): string 
 	return parts.join('');
 }
 
+function wrapFlowLabel(label: string, maxChars = 24): string[] {
+	if (label.length <= maxChars) return [label];
+	const words = label.split(/\s+/);
+	if (words.length <= 1) return [label];
+	const mid = Math.ceil(label.length / 2);
+	let bestSplit = -1;
+	let bestDiff = Infinity;
+	let len = 0;
+	for (let i = 0; i < words.length - 1; i += 1) {
+		len += words[i].length + (i > 0 ? 1 : 0);
+		const diff = Math.abs(len - mid);
+		if (diff < bestDiff) {
+			bestDiff = diff;
+			bestSplit = i + 1;
+		}
+	}
+	if (bestSplit <= 0) return [label];
+	const line1 = words.slice(0, bestSplit).join(' ');
+	const line2 = words.slice(bestSplit).join(' ');
+	return [line1, line2];
+}
+
+function measureFlowNode(node: FlowDiagramNode, minWidth: number): {
+	width: number;
+	labelLines: string[];
+} {
+	const labelLines = wrapFlowLabel(node.label, 24);
+	const maxLabelChars = Math.max(...labelLines.map((l) => l.length));
+	const subChars = node.sub ? node.sub.length : 0;
+	const needed = Math.max(maxLabelChars * 8.2, subChars * 6.6) + 36;
+	return {
+		width: Math.max(minWidth, Math.ceil(needed)),
+		labelLines,
+	};
+}
+
 function renderFlowSvg(spec: FlowDiagramSpec, idPrefix: string): string {
-	const isVertical = spec.direction === 'TB';
-	const boxW = isVertical ? 220 : 152;
-	const boxH = 52;
-	const gap = isVertical ? 46 : 56;
+	const count = spec.nodes.length;
+	const idxOf = new Map(spec.nodes.map((n, idx) => [n.id, idx]));
+
+	const lrMeasures = spec.nodes.map((n) => measureFlowNode(n, 152));
+	const lrGaps: number[] = [];
+	for (let i = 0; i < count - 1; i += 1) {
+		const aId = spec.nodes[i].id;
+		const bId = spec.nodes[i + 1].id;
+		const labels = spec.edges
+			.filter(
+				(e) =>
+					(e.from === aId && e.to === bId) || (e.from === bId && e.to === aId),
+			)
+			.map((e) => e.label ?? '')
+			.filter(Boolean);
+		const maxEdgeLen = labels.reduce((acc, l) => Math.max(acc, l.length), 0);
+		lrGaps.push(Math.max(76, Math.ceil(maxEdgeLen * 6.8 + 32)));
+	}
 	const padX = 28;
+	const totalLrWidth =
+		padX * 2 +
+		lrMeasures.reduce((sum, m) => sum + m.width, 0) +
+		lrGaps.reduce((sum, g) => sum + g, 0);
+
+	const autoVertical =
+		spec.direction === 'TB' ||
+		totalLrWidth > 920 ||
+		(count >= 5 && totalLrWidth > 840);
+
+	const measures = autoVertical
+		? spec.nodes.map((n) => measureFlowNode(n, 220))
+		: lrMeasures;
+	const hasWrappedLabel = measures.some((m) => m.labelLines.length > 1);
+	const boxH = hasWrappedLabel ? 64 : 52;
+	const vGap = 50;
 	const padY = 24;
 
-	const count = spec.nodes.length;
-	const width = isVertical ? boxW + padX * 2 + 120 : padX * 2 + count * boxW + (count - 1) * gap;
-	const height = isVertical ? padY * 2 + count * boxH + (count - 1) * gap : boxH + padY * 2 + 34;
-
-	const positions = new Map<string, { x: number; y: number }>();
-	spec.nodes.forEach((node, idx) => {
-		const x = isVertical ? width / 2 - boxW / 2 : padX + idx * (boxW + gap);
-		const y = isVertical ? padY + idx * (boxH + gap) : padY + 14;
-		positions.set(node.id, { x, y });
+	const hasSkipEdge = spec.edges.some((e) => {
+		const ia = idxOf.get(e.from);
+		const ib = idxOf.get(e.to);
+		return ia !== undefined && ib !== undefined && Math.abs(ib - ia) > 1;
 	});
+	const skipArcHeadroom = hasSkipEdge ? 46 : 0;
+
+	const uniformTbWidth = autoVertical
+		? Math.max(...measures.map((m) => m.width))
+		: 0;
+	const width = autoVertical
+		? uniformTbWidth + padX * 2 + (hasSkipEdge ? 140 : 120)
+		: totalLrWidth;
+	const height = autoVertical
+		? padY * 2 + count * boxH + (count - 1) * vGap
+		: boxH + padY * 2 + 34 + skipArcHeadroom;
+
+	const boxes = new Map<string, { x: number; y: number; w: number; h: number }>();
+	if (autoVertical) {
+		spec.nodes.forEach((node, idx) => {
+			const w = uniformTbWidth;
+			const x = width / 2 - w / 2;
+			const y = padY + idx * (boxH + vGap);
+			boxes.set(node.id, { x, y, w, h: boxH });
+		});
+	} else {
+		let curX = padX;
+		const baseY = padY + 14 + skipArcHeadroom;
+		spec.nodes.forEach((node, idx) => {
+			const w = measures[idx].width;
+			boxes.set(node.id, { x: curX, y: baseY, w, h: boxH });
+			if (idx < count - 1) {
+				curX += w + lrGaps[idx];
+			}
+		});
+	}
 
 	const parts: string[] = [
 		`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(spec.caption ?? 'Diagrama de flujo')}">`,
 		markerDefs(idPrefix),
 	];
 
+	const pushEdgeLabel = (lx: number, ly: number, label: string, anchor: 'middle' | 'start' = 'middle') => {
+		const pillW = Math.ceil(label.length * 6.8 + 14);
+		const pillX = anchor === 'middle' ? lx - pillW / 2 : lx - 6;
+		parts.push(
+			`<rect x="${pillX}" y="${ly - 12}" width="${pillW}" height="17" rx="4" fill="var(--w-panel)"/>`,
+			`<text x="${lx}" y="${ly}" text-anchor="${anchor}" fill="var(--w-faint)" font-family="var(--font-mono)" font-size="11">${escapeXml(label)}</text>`,
+		);
+	};
+
+	let skipArcIndex = 0;
 	for (const edge of spec.edges) {
-		const a = positions.get(edge.from);
-		const b = positions.get(edge.to);
+		const a = boxes.get(edge.from);
+		const b = boxes.get(edge.to);
+		const ia = idxOf.get(edge.from) ?? 0;
+		const ib = idxOf.get(edge.to) ?? 0;
 		if (!a || !b) continue;
 
 		const stroke = edge.dashed ? 'var(--w-faint)' : 'var(--aka)';
 		const marker = edge.dashed ? `url(#${idPrefix}-muted)` : `url(#${idPrefix}-solid)`;
 		const dash = edge.dashed ? ' stroke-dasharray="5 4"' : '';
+		const isSkip = Math.abs(ib - ia) > 1 || ia === ib;
 
-		if (isVertical) {
-			const x1 = a.x + boxW / 2;
-			const y1 = a.y + boxH;
-			const x2 = b.x + boxW / 2;
+		if (autoVertical) {
+			if (isSkip) {
+				skipArcIndex += 1;
+				const sideOffset = 34 + skipArcIndex * 22;
+				const xStart = a.x + a.w;
+				const yStart = a.y + a.h / 2;
+				const xEnd = b.x + b.w;
+				const yEnd = b.y + b.h / 2;
+				const ctrlX = Math.max(xStart, xEnd) + sideOffset;
+				const ctrlY = (yStart + yEnd) / 2;
+				parts.push(
+					`<path d="M ${xStart} ${yStart} Q ${ctrlX} ${ctrlY} ${xEnd} ${yEnd}" fill="none" stroke="${stroke}" stroke-width="1.35"${dash} marker-end="${marker}"/>`,
+				);
+				if (edge.label) {
+					pushEdgeLabel((xStart + ctrlX) / 2 + 8, ctrlY + 4, edge.label, 'start');
+				}
+			} else {
+				const forward = ib >= ia;
+				const x1 = a.x + a.w / 2;
+				const y1 = forward ? a.y + a.h : a.y;
+				const x2 = b.x + b.w / 2;
+				const y2 = forward ? b.y : b.y + b.h;
+				parts.push(
+					`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="1.4"${dash} marker-end="${marker}"/>`,
+				);
+				if (edge.label) {
+					pushEdgeLabel(x1 + 12, (y1 + y2) / 2 + 4, edge.label, 'start');
+				}
+			}
+		} else if (isSkip) {
+			skipArcIndex += 1;
+			const x1 = a.x + a.w / 2;
+			const y1 = a.y;
+			const x2 = b.x + b.w / 2;
 			const y2 = b.y;
+			const arcLift = Math.min(skipArcHeadroom + 18, 28 + skipArcIndex * 14);
+			const ctrlX = (x1 + x2) / 2;
+			const ctrlY = Math.max(12, Math.min(y1, y2) - arcLift);
+			parts.push(
+				`<path d="M ${x1} ${y1} Q ${ctrlX} ${ctrlY} ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="1.35"${dash} marker-end="${marker}"/>`,
+			);
+			if (edge.label) {
+				pushEdgeLabel(ctrlX, (y1 + ctrlY) / 2 + 4, edge.label, 'middle');
+			}
+		} else {
+			const forward = ib >= ia;
+			const x1 = forward ? a.x + a.w : a.x;
+			const y1 = a.y + a.h / 2;
+			const x2 = forward ? b.x : b.x + b.w;
+			const y2 = b.y + b.h / 2;
 			parts.push(
 				`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="1.4"${dash} marker-end="${marker}"/>`,
 			);
 			if (edge.label) {
+				pushEdgeLabel((x1 + x2) / 2, y1 - 10, edge.label, 'middle');
+			}
+		}
+	}
+
+	spec.nodes.forEach((node, idx) => {
+		const box = boxes.get(node.id)!;
+		const { labelLines } = measures[idx];
+		const cx = box.x + box.w / 2;
+		const fill = node.accent ? 'var(--w-aka-tint-2)' : 'var(--w-code-bg)';
+		const stroke = node.accent ? 'var(--aka)' : 'var(--w-aka-border-soft)';
+		parts.push(
+			`<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.25"/>`,
+		);
+		if (labelLines.length > 1) {
+			const firstY = node.sub ? box.y + 18 : box.y + 24;
+			parts.push(
+				`<text x="${cx}" y="${firstY}" text-anchor="middle" fill="var(--w-foreground)" font-family="var(--font-zen-stack)" font-size="12.5" font-weight="600">${escapeXml(labelLines[0])}</text>`,
+				`<text x="${cx}" y="${firstY + 15}" text-anchor="middle" fill="var(--w-foreground)" font-family="var(--font-zen-stack)" font-size="12.5" font-weight="600">${escapeXml(labelLines[1])}</text>`,
+			);
+			if (node.sub) {
 				parts.push(
-					`<text x="${x1 + 10}" y="${(y1 + y2) / 2 + 4}" fill="var(--w-faint)" font-family="var(--font-mono)" font-size="11">${escapeXml(edge.label)}</text>`,
+					`<text x="${cx}" y="${box.y + box.h - 10}" text-anchor="middle" fill="var(--w-faint)" font-family="var(--font-mono)" font-size="10">${escapeXml(node.sub)}</text>`,
 				);
 			}
 		} else {
-			const x1 = a.x + boxW;
-			const y1 = a.y + boxH / 2;
-			const x2 = b.x;
-			const y2 = b.y + boxH / 2;
+			const labelY = node.sub ? box.y + 23 : box.y + 31;
 			parts.push(
-				`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="1.4"${dash} marker-end="${marker}"/>`,
+				`<text x="${cx}" y="${labelY}" text-anchor="middle" fill="var(--w-foreground)" font-family="var(--font-zen-stack)" font-size="13" font-weight="600">${escapeXml(labelLines[0])}</text>`,
 			);
-			if (edge.label) {
+			if (node.sub) {
 				parts.push(
-					`<text x="${(x1 + x2) / 2}" y="${y1 - 8}" text-anchor="middle" fill="var(--w-faint)" font-family="var(--font-mono)" font-size="11">${escapeXml(edge.label)}</text>`,
+					`<text x="${cx}" y="${box.y + 40}" text-anchor="middle" fill="var(--w-faint)" font-family="var(--font-mono)" font-size="10">${escapeXml(node.sub)}</text>`,
 				);
 			}
 		}
-	}
-
-	for (const node of spec.nodes) {
-		const pos = positions.get(node.id)!;
-		const cx = pos.x + boxW / 2;
-		const fill = node.accent ? 'var(--w-aka-tint-2)' : 'var(--w-code-bg)';
-		const stroke = node.accent ? 'var(--aka)' : 'var(--w-aka-border-soft)';
-		const labelY = node.sub ? pos.y + 23 : pos.y + 31;
-		parts.push(
-			`<rect x="${pos.x}" y="${pos.y}" width="${boxW}" height="${boxH}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.25"/>`,
-			`<text x="${cx}" y="${labelY}" text-anchor="middle" fill="var(--w-foreground)" font-family="var(--font-zen-stack)" font-size="13" font-weight="600">${escapeXml(node.label)}</text>`,
-		);
-		if (node.sub) {
-			parts.push(
-				`<text x="${cx}" y="${pos.y + 40}" text-anchor="middle" fill="var(--w-faint)" font-family="var(--font-mono)" font-size="10">${escapeXml(node.sub)}</text>`,
-			);
-		}
-	}
+	});
 
 	parts.push('</svg>');
 	return parts.join('');

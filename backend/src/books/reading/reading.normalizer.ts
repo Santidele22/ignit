@@ -455,6 +455,9 @@ export function normalizeReadingDocument(
       type,
       text,
       zone,
+      ...(duplicateGlyphCorrupted && raw.items
+        ? { items: raw.items.map((item) => repairDuplicateGlyphsInText(item)) }
+        : {}),
       ...(text !== raw.text ? { runs: undefined } : {}),
     };
     if (

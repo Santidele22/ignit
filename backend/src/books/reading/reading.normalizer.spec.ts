@@ -279,7 +279,12 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
         chunk({
           id: 'p0020.1275',
           page: 20,
-          text: 'Estableceer la dirección del socket t (IP, Nro. de puerto) que coorddinan una coleccción.',
+          type: 'list',
+          items: [
+            'Estableceer la dirección del socket t (IP, Nro. de puerto)',
+            'Conocer la dirección dde destino',
+          ],
+          text: 'Estableceer la dirección del socket t (IP, Nro. de puerto)\nConocer la dirección dde destino',
         }),
       ],
     };
@@ -293,8 +298,12 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
       'El modelo de objetos distribuidos, por su parte, sigue el paradigma de la orientación a objetos donde cada objeto posee un estado interno y un comportamiento que será puesto en ejecución ante la llegada de un mensaje que lo requiera.',
     );
     expect(fixed.chunks[3].text).toBe(
-      'Establecer la dirección del socket (IP, Nro. de puerto) que coordinan una colección.',
+      'Establecer la dirección del socket (IP, Nro. de puerto)\nConocer la dirección de destino',
     );
+    expect(fixed.chunks[3].items).toEqual([
+      'Establecer la dirección del socket (IP, Nro. de puerto)',
+      'Conocer la dirección de destino',
+    ]);
 
     // Healthy English and Spanish prose must stay untouched.
     const healthy: BookReadingDocument = {

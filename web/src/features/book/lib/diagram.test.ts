@@ -99,4 +99,62 @@ describe('Vigilia deterministic diagram renderer (v0.0.1)', () => {
 		expect(items).toHaveLength(1);
 		expect(items[0].kind).toBe('diagram');
 	});
+
+	it('sizes flow node widths and edge gaps dynamically, adds label pill backdrops, curves non-adjacent edges, and auto-switches wide LR flows to TB', () => {
+		// Reproduces Pro Git Figura 1 ("Base de Versiones Local" + "checkout / checkin" + "parche 1 → 2 → 3")
+		const fig1 = parseDiagramSpec(
+			JSON.stringify({
+				kind: 'flow',
+				direction: 'LR',
+				caption: 'Figura 1. Control de versiones local.',
+				nodes: [
+					{ id: 'wd', label: 'Archivo local', sub: 'Equipo del usuario' },
+					{ id: 'db', label: 'Base de Versiones Local', sub: 'RCS / parches en disco', accent: true },
+					{ id: 'v3', label: 'Versión 1 → 2 → 3', sub: 'Historial local único' },
+				],
+				edges: [
+					{ from: 'wd', to: 'db', label: 'checkout / checkin' },
+					{ from: 'db', to: 'v3', label: 'parche 1 → 2 → 3' },
+					{ from: 'wd', to: 'v3', label: 'atajo directo', dashed: true },
+				],
+			}),
+		)!;
+
+		const svg = renderDiagramSvg(fig1);
+		// Base de Versiones Local (23 chars) must get a wider box than 152px
+		const widths = [...svg.matchAll(/<rect x="[^"]+" y="[^"]+" width="(\d+)" height="\d+" rx="8"/g)].map((m) =>
+			Number(m[1]),
+		);
+		expect(widths.some((w) => w >= 200)).toBe(true);
+		// Edge label pill backdrop must exist
+		expect(svg).toContain('fill="var(--w-panel)"');
+		// Non-adjacent edge wd -> v3 must render as a curved quadratic path
+		expect(svg).toMatch(/<path d="M [^"]+ Q [^"]+"/);
+
+		// Wide 5-node LR flow must auto-switch to TB for readability
+		const wide = parseDiagramSpec(
+			JSON.stringify({
+				kind: 'flow',
+				direction: 'LR',
+				nodes: [
+					{ id: 'n1', label: 'Estaciones de Trabajo LAN', sub: 'Subred 1' },
+					{ id: 'n2', label: 'Router Interno Corporativo', sub: 'Subred 2' },
+					{ id: 'n3', label: 'Servidores de Aplicaciones', sub: 'Subred 3' },
+					{ id: 'n4', label: 'Firewall Perimetral', sub: 'DMZ' },
+					{ id: 'n5', label: 'Internet Externa', sub: 'WAN' },
+				],
+				edges: [
+					{ from: 'n1', to: 'n2', label: 'red interna' },
+					{ from: 'n2', to: 'n3', label: 'servicios' },
+					{ from: 'n3', to: 'n4', label: 'tráfico' },
+					{ from: 'n4', to: 'n5', label: 'autorizado' },
+				],
+			}),
+		)!;
+		const wideSvg = renderDiagramSvg(wide);
+		const viewBox = /viewBox="0 0 (\d+) (\d+)"/.exec(wideSvg);
+		expect(viewBox).not.toBeNull();
+		// In TB mode, height > width
+		expect(Number(viewBox![2])).toBeGreaterThan(Number(viewBox![1]));
+	});
 });
