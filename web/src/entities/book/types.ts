@@ -84,6 +84,7 @@ export type ReadingChunkType =
 	| 'caption'
 	| 'code'
 	| 'table'
+	| 'diagram'
 	| 'footnote';
 
 export type ReadingMood = 'espera' | 'polvo' | 'alerta' | 'niebla';

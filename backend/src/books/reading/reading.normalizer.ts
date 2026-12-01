@@ -238,6 +238,11 @@ export function normalizeReadingDocument(
   );
 
   for (const raw of preMergedChunks) {
+    if (raw.type === 'diagram') {
+      outChunks.push({ ...raw, zone: raw.zone ?? zone });
+      continue;
+    }
+
     let text =
       raw.type === 'code'
         ? raw.text.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '')

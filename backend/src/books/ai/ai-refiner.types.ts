@@ -1,3 +1,4 @@
+import type { DiagramSpec } from '../reading/reading.diagram.js';
 import type {
   AiRefinementSummary,
   BookReadingDocument,
@@ -42,13 +43,20 @@ export type RefinerFlagCorruptPatch = {
   reason: string;
 };
 
+export type RefinerSetDiagramPatch = {
+  op: 'set_diagram';
+  id: string;
+  diagram: DiagramSpec;
+};
+
 export type RefinerPatch =
   | RefinerReclassifyPatch
   | RefinerMergePatch
   | RefinerDropPatch
   | RefinerRecommendDropPatch
   | RefinerSplitPatch
-  | RefinerFlagCorruptPatch;
+  | RefinerFlagCorruptPatch
+  | RefinerSetDiagramPatch;
 
 export type RefinementResult = {
   document: BookReadingDocument;

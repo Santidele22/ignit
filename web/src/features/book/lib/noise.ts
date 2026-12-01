@@ -103,7 +103,7 @@ export function isNoiseChunk(
 ): boolean {
 	const trimmed = chunk.text.trim();
 	if (!trimmed) return true;
-	if (chunk.type === 'toc') return false;
+	if (chunk.type === 'toc' || chunk.type === 'diagram') return false;
 
 	const totalPages = context?.totalPages;
 	const isEdgeMatter =

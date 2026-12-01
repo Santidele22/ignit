@@ -12,12 +12,15 @@ import {
 import { isNoiseChunk, type ReaderDisplayContext } from './noise';
 import { stripInlineArtifacts } from './textNormalize';
 import { parseTocChunk, type ParsedToc } from './toc';
+import { diagramPlainText, type DiagramSpec } from './diagram';
 
 const LIST_BULLET_RE = /^(?:[-–—•·*]|\d{1,2}[.)])\s+/;
 
 /** Keeps line breaks for preformatted chunks instead of reflowing them. */
 export function prepareChunkText(chunk: ReadingChunk): string {
-	if (chunk.type === 'toc' || chunk.type === 'table') return chunk.text.trim();
+	if (chunk.type === 'toc' || chunk.type === 'table' || chunk.type === 'diagram') {
+		return chunk.text.trim();
+	}
 	if (chunk.type === 'list') return chunk.text.replace(/\r\n?/g, '\n').trim();
 	if (chunk.type === 'code') {
 		return chunk.text
@@ -182,6 +185,13 @@ export type BookDisplayItem =
 			paraIndex: number;
 	  }
 	| {
+			kind: 'diagram';
+			chunkId: string;
+			page: number;
+			spec: DiagramSpec;
+			text: string;
+	  }
+	| {
 			kind: 'footnote';
 			chunkId: string;
 			page: number;
@@ -199,6 +209,7 @@ export function displayItemPlainText(item: BookDisplayItem): string {
 	if (item.kind === 'table') {
 		return [...item.headers, ...item.rows.flat()].join(' ');
 	}
+	if (item.kind === 'diagram') return diagramPlainText(item.spec);
 	return item.text;
 }
 

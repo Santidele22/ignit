@@ -1,3 +1,4 @@
+import { validateDiagramSpec } from '../reading/reading.diagram.js';
 import type {
   AiClutterItem,
   BookReadingDocument,
@@ -19,6 +20,7 @@ const VALID_CHUNK_TYPES = new Set<ReadingChunkType>([
   'caption',
   'code',
   'table',
+  'diagram',
   'footnote',
 ]);
 
@@ -106,6 +108,10 @@ export function validateRefinerPatches(rawPatches: unknown): RefinerPatch[] {
         patch.align = rec.align as 'left' | 'center' | 'right';
       }
       patches.push(patch);
+    } else if (op === 'set_diagram') {
+      const diagram = validateDiagramSpec(rec.diagram);
+      if (!diagram) continue;
+      patches.push({ op: 'set_diagram', id, diagram });
     }
   }
 
@@ -132,6 +138,7 @@ export function applyRefinementPatches(
   }
 
   const reclassifyById = new Map<string, Extract<RefinerPatch, { op: 'reclassify' }>>();
+  const setDiagramById = new Map<string, Extract<RefinerPatch, { op: 'set_diagram' }>>();
   const mergeIds = new Set<string>();
   const dropById = new Map<string, string>();
   const recommendById = new Map<string, string>();
@@ -140,6 +147,7 @@ export function applyRefinementPatches(
 
   for (const patch of patches) {
     if (patch.op === 'reclassify') reclassifyById.set(patch.id, patch);
+    else if (patch.op === 'set_diagram' && !enforceSafetyLimits) setDiagramById.set(patch.id, patch);
     else if (patch.op === 'merge') mergeIds.add(patch.id);
     else if (patch.op === 'drop') {
       dropById.set(patch.id, patch.reason ?? 'Ruido de maquetación o conversión');
@@ -212,6 +220,15 @@ export function applyRefinementPatches(
         }
         reclassified += 1;
       }
+    }
+
+    const diagramPatch = setDiagramById.get(working.id);
+    if (diagramPatch) {
+      working.type = 'diagram';
+      working.text = JSON.stringify(diagramPatch.diagram);
+      delete working.level;
+      delete working.runs;
+      reclassified += 1;
     }
 
     const flagReason = flagCorruptById.get(current.id);

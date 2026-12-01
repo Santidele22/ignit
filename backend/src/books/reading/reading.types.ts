@@ -15,6 +15,7 @@ export type ReadingChunkType =
   | 'caption'
   | 'code'
   | 'table'
+  | 'diagram'
   | 'footnote';
 
 export type ReadingInlineMark = 'b' | 'i' | 'code' | 'sup';

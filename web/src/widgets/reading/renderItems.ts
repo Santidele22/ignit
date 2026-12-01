@@ -1,6 +1,7 @@
 import type { BookDisplayItem } from '../../features/book/lib/reader';
 import type { ReadingInlineMark, ReadingInlineRun } from '../../entities/book/types';
 import { tokenizeCode } from '../../features/book/lib/codeHighlight';
+import { renderDiagramSvg } from '../../features/book/lib/diagram';
 import { applySavedAnnotationsToHost } from './annotations';
 import { io } from './renderWindow';
 
@@ -440,6 +441,65 @@ function buildDisplayItemFragment(item: BookDisplayItem, itemIndex: number): Doc
 			applySavedAnnotationsToHost(wrap, [item.chunkId]);
 			io.observe(wrap);
 			frag.appendChild(wrap);
+			return frag;
+		}
+
+		case 'diagram': {
+			const fig = document.createElement('figure');
+			fig.className = 'reader-diagram';
+			fig.dataset.chunkId = item.chunkId;
+			fig.dataset.page = String(item.page);
+			fig.dataset.itemIndex = String(itemIndex);
+
+			const host = document.createElement('div');
+			host.className = 'reader-diagram-svg';
+			host.innerHTML = renderDiagramSvg(item.spec);
+			fig.appendChild(host);
+
+			const cap = document.createElement('figcaption');
+			cap.className = 'reader-diagram-caption';
+			const capText = document.createElement('span');
+			capText.textContent = item.spec.caption || 'Diagrama';
+			cap.appendChild(capText);
+
+			const expandBtn = document.createElement('button');
+			expandBtn.type = 'button';
+			expandBtn.className = 'reader-diagram-expand';
+			expandBtn.textContent = 'Ampliar ↗';
+			expandBtn.addEventListener('click', () => {
+				const dialog = document.createElement('dialog');
+				dialog.className = 'reader-diagram-modal';
+
+				const head = document.createElement('div');
+				head.className = 'reader-diagram-modal-head';
+				const title = document.createElement('strong');
+				title.textContent = item.spec.caption || 'Diagrama';
+				const closeBtn = document.createElement('button');
+				closeBtn.type = 'button';
+				closeBtn.className = 'reader-diagram-modal-close';
+				closeBtn.textContent = 'Cerrar ✕';
+				closeBtn.addEventListener('click', () => dialog.close());
+				head.appendChild(title);
+				head.appendChild(closeBtn);
+
+				const modalBody = document.createElement('div');
+				modalBody.className = 'reader-diagram-svg';
+				modalBody.innerHTML = renderDiagramSvg(item.spec);
+
+				dialog.appendChild(head);
+				dialog.appendChild(modalBody);
+				dialog.addEventListener('click', (ev) => {
+					if (ev.target === dialog) dialog.close();
+				});
+				dialog.addEventListener('close', () => dialog.remove());
+				document.body.appendChild(dialog);
+				dialog.showModal();
+			});
+			cap.appendChild(expandBtn);
+			fig.appendChild(cap);
+
+			io.observe(fig);
+			frag.appendChild(fig);
 			return frag;
 		}
 

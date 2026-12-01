@@ -22,6 +22,7 @@ import {
 	stripFrontmatterIconPrefix,
 } from './headings';
 import { collectRepeatedEdgeNoise, isNoiseChunk, type ReaderDisplayContext } from './noise';
+import { diagramPlainText, parseDiagramSpec } from './diagram';
 import { parseTocChunk } from './toc';
 import {
 	collectLegacySectionTocs,
@@ -348,6 +349,22 @@ export function prepareBookDisplayItems(
 				text: chunk.text,
 				...(chunk.runs && chunk.runs.length > 0 ? { runs: chunk.runs } : {}),
 			});
+			continue;
+		}
+
+		if (chunk.type === 'diagram') {
+			const spec = parseDiagramSpec(chunk.text);
+			if (spec) {
+				items.push({
+					kind: 'diagram',
+					chunkId: chunk.id,
+					page: chunk.page,
+					spec,
+					text: diagramPlainText(spec),
+				});
+			} else {
+				items.push({ kind: 'caption', chunkId: chunk.id, page: chunk.page, text: chunk.text });
+			}
 			continue;
 		}
 

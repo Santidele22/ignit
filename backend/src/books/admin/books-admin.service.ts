@@ -399,10 +399,11 @@ export class BooksAdminService {
     };
   }
 
-  /** Applies manual admin structural patches (`reclassify`, `drop`, `merge`) to `reading.json`. */
+  /** Applies manual admin structural patches (`reclassify`, `drop`, `merge`, `set_diagram`) to reading storage. */
   async patchReadingChunks(id: number, rawPatches: unknown) {
     const book = await findBookOrFail(this.booksRepository, id);
-    const current = await this.loadReadingSidecar(book.id, 'current');
+    const fromIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
+    const current = fromIgb ?? (await this.loadReadingSidecar(book.id, 'current'));
     if (!current) {
       throw new NotFoundException('Este libro todavía no tiene lectura extraída');
     }
@@ -434,6 +435,16 @@ export class BooksAdminService {
     });
 
     if (result.summary.applied) {
+      if (fromIgb && typeof this.bookStorage.putBuffer === 'function') {
+        const persisted = await persistBookIgb1(this.bookStorage, book, result.document);
+        book.igbPath = persisted.igbPath;
+        book.igbSize = persisted.igbSize;
+        book.contentTier = persisted.contentTier;
+        if (!book.filePath || book.filePath.endsWith('.igb')) {
+          book.filePath = persisted.igbPath;
+        }
+        await this.booksRepository.save(book);
+      }
       await writeBookReadingJson(book.id, result.document).catch(() => undefined);
       if (this.bookStorage.putJson) {
         await this.bookStorage
