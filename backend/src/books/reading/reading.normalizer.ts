@@ -31,6 +31,63 @@ function stripFrontmatterIconPrefix(text: string, page: number): string {
   return text.replace(/^(?:[a-z]\s+){1,4}(?=[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+\s)/, '').trim();
 }
 
+const LIGATURE_MAP: Record<string, string> = {
+  '\uFB00': 'ff',
+  '\uFB01': 'fi',
+  '\uFB02': 'fl',
+  '\uFB03': 'ffi',
+  '\uFB04': 'ffl',
+};
+
+function normalizeLigatures(text: string): string {
+  return text.replace(/[\uFB00-\uFB04]/g, (ch) => LIGATURE_MAP[ch] ?? ch);
+}
+
+function dehyphenateProse(text: string): string {
+  return text.replace(/(\p{L}{2,})-[ \t]*(?:\n[ \t]*|[ \t]+)(\p{Ll}{2,})/gu, '$1$2');
+}
+
+function dedupeHyperrefPage(rawPage: string): string {
+  if (/^\d{4,6}$/.test(rawPage)) {
+    for (const splitAt of [2, 3]) {
+      if (rawPage.length <= splitAt) continue;
+      const a = rawPage.slice(0, splitAt);
+      const b = rawPage.slice(splitAt);
+      const na = Number(a);
+      const nb = Number(b);
+      if (
+        (b.length >= 2 && nb >= na && nb - na <= 2) ||
+        (a.length === 3 && b.length === 2 && nb === (na % 100) + 1)
+      ) {
+        return a;
+      }
+    }
+  }
+  return rawPage;
+}
+
+function parseSpacedDotToc(text: string): string | null {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const entryRe = /(.+?)\s+(?:\.\s*){4,}(\d{1,6})(?=\s|$)/g;
+  const matches = [...flat.matchAll(entryRe)];
+  if (matches.length < 2) return null;
+  const lines = matches
+    .map((m) => `${m[1].trim()}\t${dedupeHyperrefPage(m[2])}`)
+    .filter((l) => !l.startsWith('\t'));
+  return lines.length >= 2 ? lines.join('\n') : null;
+}
+
+function detectArrowMappingList(text: string): string[] | null {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const clauseRe =
+    /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+\s+[A-ZÁÉÍÓÚÜÑ0-9_]+\s*(?:−→|->|→)\s*[A-ZÁÉÍÓÚÜÑ0-9_]+\s*:\s*[^.]+(?:\.|$)/g;
+  const matches = flat.match(clauseRe);
+  if (!matches || matches.length < 3) return null;
+  return matches.map((m) => m.trim());
+}
+
+const STANDALONE_LOWER_ROMAN_FOLIO_RE = /^(?:i{1,3}|iv|vi{0,3}|ix|xi{0,3}|xiv|xv)$/;
+
 function isFakeKeyValueToc(text: string): boolean {
   const lines = text
     .split('\n')
@@ -296,11 +353,30 @@ export function normalizeReadingDocument(
       text = repairDuplicateGlyphsInText(text);
     }
 
+    if (raw.type !== 'code') {
+      text = normalizeLigatures(text);
+    }
+    if (
+      raw.type === 'para' ||
+      raw.type === 'quote' ||
+      raw.type === 'caption' ||
+      raw.type === 'list'
+    ) {
+      text = dehyphenateProse(text);
+    }
+
     if (raw.type === 'heading' || raw.type === 'para') {
       text = stripFrontmatterIconPrefix(text, raw.page);
     }
 
     if (!text) continue;
+    if (
+      raw.page <= 20 &&
+      raw.type === 'para' &&
+      STANDALONE_LOWER_ROMAN_FOLIO_RE.test(text)
+    ) {
+      continue;
+    }
     const isContextualRomanLC =
       hasHighRomanSequence && raw.type === 'heading' && /^[LC]\.?$/.test(text);
     if (!isContextualRomanLC && isCorruptStrippedGlyphText(text, raw.type)) {
@@ -333,6 +409,7 @@ export function normalizeReadingDocument(
     let level = raw.level;
     let headers = raw.headers;
     let rows = raw.rows;
+    let items = raw.items;
 
     if (type === 'para' && zone !== 'toc') {
       const tabRows = detectAlignedTabTable(raw.text);
@@ -342,6 +419,13 @@ export function normalizeReadingDocument(
         headers = undefined;
         rows = glossaryRows;
         text = glossaryRows.map((r) => r.join('\t')).join('\n');
+      } else {
+        const arrowItems = detectArrowMappingList(text);
+        if (arrowItems) {
+          type = 'list';
+          items = arrowItems;
+          text = arrowItems.join('\n');
+        }
       }
     }
 
@@ -377,9 +461,10 @@ export function normalizeReadingDocument(
       if (raw.page <= 10) zone = 'frontmatter';
     }
 
-    // 4. Normalize inline chapter TOCs or multi-entry page-first TOCs
-    if (type === 'para' && (zone === 'toc' || raw.page <= 10)) {
-      const inlineToc = parseInlineChapterToc(text);
+    // 4. Normalize inline chapter TOCs, spaced-dot TOCs, or multi-entry page-first TOCs
+    if (type === 'para' && (zone === 'toc' || raw.page <= 20)) {
+      const spacedToc = parseSpacedDotToc(text);
+      const inlineToc = spacedToc ?? (zone === 'toc' || raw.page <= 10 ? parseInlineChapterToc(text) : null);
       if (inlineToc) {
         type = 'toc';
         text = inlineToc;
@@ -501,6 +586,20 @@ export function normalizeReadingDocument(
       continue;
     }
 
+    if (
+      prevOut &&
+      prevOut.type === 'para' &&
+      type === 'para' &&
+      raw.page <= prevOut.page + 1 &&
+      (prevOut.text.match(/\{/g)?.length ?? 0) > (prevOut.text.match(/\}/g)?.length ?? 0) &&
+      /[,:(]\s*$/.test(prevOut.text) &&
+      /\}\s*$/.test(text)
+    ) {
+      prevOut.text = `${prevOut.text} ${text}`;
+      delete prevOut.runs;
+      continue;
+    }
+
     const nextChunk: ReadingChunk = {
       ...raw,
       type,
@@ -508,8 +607,9 @@ export function normalizeReadingDocument(
       zone,
       ...(headers !== undefined ? { headers } : {}),
       ...(rows !== undefined ? { rows } : {}),
-      ...(duplicateGlyphCorrupted && raw.items
-        ? { items: raw.items.map((item) => repairDuplicateGlyphsInText(item)) }
+      ...(items !== undefined ? { items } : {}),
+      ...(duplicateGlyphCorrupted && (items ?? raw.items)
+        ? { items: (items ?? raw.items)!.map((item) => repairDuplicateGlyphsInText(item)) }
         : {}),
       ...(text !== raw.text ? { runs: undefined } : {}),
     };

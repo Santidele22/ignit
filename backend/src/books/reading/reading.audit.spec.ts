@@ -175,4 +175,31 @@ describe('auditReadingDocument (Phase 2 deterministic auditor)', () => {
       ['c-2-1', 'missing_content', 'missing_diagram'],
     ]);
   });
+
+  it('flags flattened relational tables and detached PDF subscripts on existing IGB1 books', () => {
+    const res = auditReadingDocument(
+      doc(
+        [
+          chunk({
+            id: 'p0031.2174',
+            page: 1,
+            type: 'para',
+            text: 'VENDEDORES codven nombre dirección codpostal codpue codjefe 5 Guillén Vilar, Natalia Sant Josep, 110 12597 53596 105 105 Poy Omella, Paloma Sanchis Tarazona, 103-1 12257 46332 155 Rubert Cano, Diego Benicarló Residencial, 154 12425 17859 5 455 Agost Tirado, Jorge Pasaje Peñagolosa, 21-19 12914 53596 5',
+          }),
+          chunk({
+            id: 'p0026.1313',
+            page: 2,
+            type: 'para',
+            text: '{(A : D ), (A : D ), . . . , (A : D )} 1 1 2 2 n n donde cada atributo A corresponde a un único dominio D.',
+          }),
+        ],
+        { pdfPages: 2 },
+      ),
+    );
+
+    expect(res.map((i) => [i.chunkId, i.reason, i.rule])).toEqual([
+      ['p0031.2174', 'broken_layout', 'flattened_table'],
+      ['p0026.1313', 'ocr_noise', 'detached_subscripts'],
+    ]);
+  });
 });

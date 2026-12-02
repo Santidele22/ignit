@@ -157,4 +157,57 @@ describe('Vigilia deterministic diagram renderer (v0.0.1)', () => {
 		// In TB mode, height > width
 		expect(Number(viewBox![2])).toBeGreaterThan(Number(viewBox![1]));
 	});
+
+	it('guarantees zero node-box or edge-pill collisions in SVG geometry and enforces CSS hyphenation limits', async () => {
+		const spec = parseDiagramSpec(
+			JSON.stringify({
+				kind: 'flow',
+				direction: 'LR',
+				nodes: [
+					{ id: 'a', label: 'Archivo local', sub: 'Equipo' },
+					{ id: 'b', label: 'Base de Versiones Local', sub: 'RCS / parches' },
+					{ id: 'c', label: 'Versión 1 → 2 → 3', sub: 'Historial' },
+				],
+				edges: [
+					{ from: 'a', to: 'b', label: 'checkout / checkin' },
+					{ from: 'b', to: 'c', label: 'parche 1 → 2 → 3' },
+				],
+			}),
+		)!;
+		const svg = renderDiagramSvg(spec);
+		const nodeRects = [
+			...svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" rx="8"/g),
+		].map((m) => ({
+			x1: Number(m[1]),
+			y1: Number(m[2]),
+			x2: Number(m[1]) + Number(m[3]),
+			y2: Number(m[2]) + Number(m[4]),
+		}));
+		const pillRects = [
+			...svg.matchAll(
+				/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" rx="4" fill="var\(--w-panel\)"/g,
+			),
+		].map((m) => ({
+			x1: Number(m[1]),
+			y1: Number(m[2]),
+			x2: Number(m[1]) + Number(m[3]),
+			y2: Number(m[2]) + Number(m[4]),
+		}));
+
+		expect(nodeRects.length).toBe(3);
+		expect(pillRects.length).toBe(2);
+		for (const pill of pillRects) {
+			for (const node of nodeRects) {
+				const overlapsX = pill.x1 < node.x2 && pill.x2 > node.x1;
+				const overlapsY = pill.y1 < node.y2 && pill.y2 > node.y1;
+				expect(overlapsX && overlapsY).toBe(false);
+			}
+		}
+
+		const { readFileSync } = await import('node:fs');
+		const { resolve } = await import('node:path');
+		const css = readFileSync(resolve(process.cwd(), 'src/features/book/reader/reader-stage.css'), 'utf8');
+		expect(css).toContain('hyphenate-limit-chars:10 4 4;');
+		expect(css).toContain('hyphens:none;');
+	});
 });

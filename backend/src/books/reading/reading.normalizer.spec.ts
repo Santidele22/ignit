@@ -388,4 +388,84 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
       ['Nós', 'fazemos'],
     ]);
   });
+
+  it('normalizes Unicode ligatures, de-hyphenates intra-paragraph breaks, strips roman folios, and cleans spaced-dot TOCs with hyperref duplicate pages', () => {
+    const doc: BookReadingDocument = {
+      bookId: '96',
+      pdfPages: 175,
+      ocrPending: false,
+      extractorVersion: 7,
+      chunks: [
+        chunk({ id: 'p0004.0000', type: 'heading', page: 4, text: 'Índice general' }),
+        chunk({ id: 'p0004.1019', type: 'para', page: 4, text: 'iii' }),
+        chunk({
+          id: 'p0007.0229',
+          type: 'para',
+          page: 7,
+          text: '8.1.2. Diseñar la representación física . . . . . . . . . . . . . . 156157 8.1.3. Diseñar los mecanismos de seguridad . . . . . . . . . . . 160161 8.2. Vistas . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 16162',
+        }),
+        chunk({ id: 'p0007.0533', type: 'para', page: 7, text: 'vi' }),
+        chunk({
+          id: 'p0030.1672',
+          type: 'para',
+          page: 30,
+          text: 'La tabla identiﬁ- ca cada pobla- ción y deﬁne las ﬁlas.',
+        }),
+      ],
+    };
+
+    const normalized = normalizeReadingDocument(doc);
+    expect(normalized.chunks.find((c) => c.id === 'p0004.1019')).toBeUndefined();
+    expect(normalized.chunks.find((c) => c.id === 'p0007.0533')).toBeUndefined();
+    expect(normalized.chunks.find((c) => c.id === 'p0007.0229')).toMatchObject({
+      type: 'toc',
+      text: '8.1.2. Diseñar la representación física\t156\n8.1.3. Diseñar los mecanismos de seguridad\t160\n8.2. Vistas\t161',
+    });
+    expect(normalized.chunks.find((c) => c.id === 'p0030.1672')?.text).toBe(
+      'La tabla identifica cada población y define las filas.',
+    );
+  });
+
+  it('converts arrow-mapping foreign-key paragraphs into lists and merges split tuple braces', () => {
+    const doc: BookReadingDocument = {
+      bookId: '96',
+      pdfPages: 175,
+      ocrPending: false,
+      extractorVersion: 7,
+      chunks: [
+        chunk({
+          id: 'p0026.1905',
+          type: 'para',
+          page: 26,
+          text: '{ (codcli:codcli_dom), (nombre:nombre_dom), (codpostal:codpostal_dom),',
+        }),
+        chunk({
+          id: 'p0026.2004',
+          type: 'para',
+          page: 26,
+          text: '(codpue:codpue_dom) }',
+        }),
+        chunk({
+          id: 'p0030.1144',
+          type: 'para',
+          page: 30,
+          text: 'codpue CLIENTES −→ PUEBLOS : Población del cliente. codpue VENDEDORES −→ PUEBLOS : Población del vendedor. codpro PUEBLOS −→ PROVINCIAS : Provincia en la que se encuentra la población.',
+        }),
+      ],
+    };
+
+    const normalized = normalizeReadingDocument(doc);
+    expect(normalized.chunks.find((c) => c.id === 'p0026.1905')?.text).toBe(
+      '{ (codcli:codcli_dom), (nombre:nombre_dom), (codpostal:codpostal_dom), (codpue:codpue_dom) }',
+    );
+    expect(normalized.chunks.find((c) => c.id === 'p0026.2004')).toBeUndefined();
+    expect(normalized.chunks.find((c) => c.id === 'p0030.1144')).toMatchObject({
+      type: 'list',
+      items: [
+        'codpue CLIENTES −→ PUEBLOS : Población del cliente.',
+        'codpue VENDEDORES −→ PUEBLOS : Población del vendedor.',
+        'codpro PUEBLOS −→ PROVINCIAS : Provincia en la que se encuentra la población.',
+      ],
+    });
+  });
 });

@@ -13,7 +13,9 @@ export type AuditRuleId =
   | 'overlong_heading'
   | 'repeated_running_header'
   | 'unmerged_cross_page_sentence'
-  | 'missing_diagram';
+  | 'missing_diagram'
+  | 'flattened_table'
+  | 'detached_subscripts';
 
 export interface ReadingAuditIssue {
   chunkId: string;
@@ -35,6 +37,20 @@ const LOWERCASE_START_RE = /^\p{Ll}/u;
 const FIGURE_CAPTION_RE = /^(?:Fig\.|Figura|Figure|Diagrama|Esquema)\s+\d+/i;
 const FIGURE_NEGATIVE_RE =
   /(?:captura de pantalla|screenshot|\bwindow\b|\bdialog\b|\bgnome\b|\bprofiling\b|\bplot\b|\bgraph\b|\bchart\b|as a function of)/i;
+const FLATTENED_TABLE_HEADER_RE =
+  /^[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9_]{2,}(?:\s+[a-záéíóúüñ_][a-záéíóúüñ0-9_]*){2,}/;
+const DETACHED_SUBSCRIPT_RE =
+  /(?:[)}\]]\s+(?:[0-9ijnm]\s+){2,}[0-9ijnm]\b|\(\s*[A-Z]\s*:\s*[A-Z]\s*\).*?\b[12]\s+[12]\b)/;
+
+function isFlattenedTablePara(text: string): boolean {
+  if (!FLATTENED_TABLE_HEADER_RE.test(text)) return false;
+  const tokens = text.trim().split(/\s+/);
+  if (tokens.length < 12) return false;
+  const numericOrCodeTokens = tokens.filter((t) =>
+    /^(?:\d+(?:[.,/]\d+)*|[A-Z0-9]{3,}\d+)$/.test(t),
+  ).length;
+  return numericOrCodeTokens >= 4;
+}
 
 function hasHyphenLineBreak(text: string): boolean {
   const withoutDialogueDashes = text.replace(PAIRED_DASH_CLAUSE_RE, ' ');
@@ -222,6 +238,36 @@ export function auditReadingDocument(doc: BookReadingDocument): ReadingAuditIssu
           rule: 'missing_diagram',
           excerpt: makeExcerpt(text),
           description: 'Posible diagrama o figura sin convertir a diagrama interactivo.',
+        })
+      ) {
+        return issues;
+      }
+    }
+
+    if (chunk.type === 'para' && isFlattenedTablePara(text)) {
+      if (
+        !push({
+          chunkId: chunk.id,
+          page: chunk.page,
+          reason: 'broken_layout',
+          rule: 'flattened_table',
+          excerpt: makeExcerpt(text),
+          description: 'Tabla relacional o de datos aplastada en párrafo plano.',
+        })
+      ) {
+        return issues;
+      }
+    }
+
+    if (chunk.type === 'para' && DETACHED_SUBSCRIPT_RE.test(text)) {
+      if (
+        !push({
+          chunkId: chunk.id,
+          page: chunk.page,
+          reason: 'ocr_noise',
+          rule: 'detached_subscripts',
+          excerpt: makeExcerpt(text),
+          description: 'Subíndices matemáticos desplazados fuera de su símbolo base.',
         })
       ) {
         return issues;
