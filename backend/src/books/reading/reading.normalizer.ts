@@ -43,8 +43,18 @@ function normalizeLigatures(text: string): string {
   return text.replace(/[\uFB00-\uFB04]/g, (ch) => LIGATURE_MAP[ch] ?? ch);
 }
 
+const PAIRED_DASH_CLAUSE_RE =
+  /(?:^|[\s"«“'([])-[^-\n]{1,180}-(?=\s|[,.;:!?»”"')\]\n]|$)/gu;
+
 function dehyphenateProse(text: string): string {
-  return text.replace(/(\p{L}{2,})-[ \t]*(?:\n[ \t]*|[ \t]+)(\p{Ll}{2,})/gu, '$1$2');
+  const placeholders: string[] = [];
+  const masked = text.replace(PAIRED_DASH_CLAUSE_RE, (match) => {
+    const token = `\uE000DASH${placeholders.length}\uE001`;
+    placeholders.push(match);
+    return token;
+  });
+  const fixed = masked.replace(/(\p{L}{2,})-[ \t]*(?:\n[ \t]*|[ \t]+)(\p{Ll}{2,})/gu, '$1$2');
+  return fixed.replace(/\uE000DASH(\d+)\uE001/g, (_, idx) => placeholders[Number(idx)] ?? '');
 }
 
 function dedupeHyperrefPage(rawPage: string): string {

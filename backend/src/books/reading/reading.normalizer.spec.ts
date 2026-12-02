@@ -424,6 +424,23 @@ describe('reading.normalizer (canonical idempotent zone normalizer)', () => {
     expect(normalized.chunks.find((c) => c.id === 'p0030.1672')?.text).toBe(
       'La tabla identifica cada población y define las filas.',
     );
+
+    const dialogueDoc = normalizeReadingDocument({
+      bookId: '99',
+      pdfPages: 2,
+      ocrPending: false,
+      chunks: [
+        chunk({
+          id: 'p0001.0001',
+          type: 'para',
+          page: 1,
+          text: '"Sin duda -dicen ellos- esta noche lo deben de haber alzado."',
+        }),
+      ],
+    });
+    expect(dialogueDoc.chunks[0]?.text).toBe(
+      '"Sin duda -dicen ellos- esta noche lo deben de haber alzado."',
+    );
   });
 
   it('converts arrow-mapping foreign-key paragraphs into lists and merges split tuple braces', () => {

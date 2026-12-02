@@ -205,6 +205,8 @@ function buildLineBands(positioned: readonly PositionedItem[]): LineBand[] {
       const prevBand = bands[bands.length - 1];
       const dyPrev = Math.abs(item.y - prevBand.y);
       if (
+        prevBand.baseFontSize <= 16 &&
+        item.fontSize <= 10 &&
         item.fontSize <= prevBand.baseFontSize * 0.85 &&
         dyPrev <= Math.max(5.5, prevBand.baseFontSize * 0.65) &&
         item.x >= prevBand.minX - 4 &&
@@ -261,8 +263,8 @@ function findBandWideGutter(
     if (gap >= minGutter) {
       const leftCount = i;
       const rightCount = sorted.length - i;
-      // Require at least one side to have >=2 items so normal 2-column tables stay together.
-      if ((leftCount >= 2 || rightCount >= 2) && (!best || gap > best.width)) {
+      // Require both sides to have >=2 items so 2-column tables and TOCs stay together.
+      if (leftCount >= 2 && rightCount >= 2 && (!best || gap > best.width)) {
         best = { leftMaxX: leftEnd, rightMinX: rightStart, width: gap };
       }
     }
@@ -352,7 +354,7 @@ function bandCompactColStarts(band: LineBand): number[] {
 }
 
 function detectCompactTableBandMask(bands: readonly LineBand[]): boolean[] {
-  const mask = new Array<boolean>(bands.length).fill(false);
+  const mask = Array.from({ length: bands.length }, () => false);
   const colLists = bands.map(bandCompactColStarts);
 
   let i = 0;

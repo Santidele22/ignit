@@ -99,6 +99,7 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 				`Reporte #${report.id} marcado como ${FORMAT_REPORT_STATUS_LABELS[nextStatus]}.`,
 			);
 			await load(page(), statusFilter());
+			void loadTelemetry();
 		} catch (cause) {
 			setError(
 				cause instanceof Error ? cause.message : 'No se pudo actualizar el reporte.',
@@ -125,6 +126,7 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 				`Auditoría lista: ${res.auditedBooks} libros revisados, ${res.reportsCreated} nuevos errores, ${res.reportsUpdated} actualizados.`,
 			);
 			await load(1, statusFilter());
+			void loadTelemetry();
 		} catch (cause) {
 			setError(
 				cause instanceof Error ? cause.message : 'No se pudo ejecutar la auditoría.',
@@ -144,6 +146,7 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 				`Libro #${bookId} re-extraído (${res.totalChunks} bloques): ${res.resolvedReports} reportes resueltos automáticamente.`,
 			);
 			await load(page(), statusFilter());
+			void loadTelemetry();
 		} catch (cause) {
 			setError(
 				cause instanceof Error ? cause.message : 'No se pudo re-extraer el libro.',

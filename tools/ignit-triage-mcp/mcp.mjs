@@ -119,7 +119,7 @@ export const TOOLS = [
   {
     name: 'patch_book_chunks',
     description:
-      'Apply manual structural patches (reclassify, drop, merge, set_diagram, set_table) to a book reading document (persists to IGB1 when applicable).',
+      'Apply manual structural patches (reclassify, drop, merge, set_diagram, set_table, repair_text) to a book reading document (persists to IGB1 when applicable).',
     inputSchema: {
       type: 'object',
       required: ['bookId', 'patches'],
@@ -139,7 +139,22 @@ export const TOOLS = [
               id: { type: 'string' },
               type: {
                 type: 'string',
-                enum: ['para', 'heading', 'quote', 'list', 'code', 'caption', 'table', 'diagram', 'footnote'],
+                enum: [
+                  'para',
+                  'heading',
+                  'quote',
+                  'list',
+                  'code',
+                  'caption',
+                  'table',
+                  'diagram',
+                  'footnote',
+                  'dialogue',
+                  'verse',
+                  'toc',
+                  'dedication',
+                  'meta',
+                ],
               },
               level: { type: 'integer', enum: [1, 2, 3] },
               reason: { type: 'string' },

@@ -278,10 +278,15 @@ export function applyRefinementPatches(
     }
 
     const repairPatch = repairTextById.get(working.id);
-    if (repairPatch && working.type !== 'diagram') {
+    if (
+      repairPatch &&
+      working.type !== 'diagram' &&
+      working.type !== 'table' &&
+      working.type !== 'list'
+    ) {
       const origNonSpace = working.text.replace(/\s+/g, '').length;
       const nextNonSpace = repairPatch.text.replace(/\s+/g, '').length;
-      if (nextNonSpace >= Math.min(8, Math.floor(origNonSpace * 0.5)) && nextNonSpace >= Math.floor(origNonSpace * 0.45)) {
+      if (nextNonSpace >= Math.floor(origNonSpace * 0.45)) {
         working.text = repairPatch.text;
         delete working.runs;
         reclassified += 1;

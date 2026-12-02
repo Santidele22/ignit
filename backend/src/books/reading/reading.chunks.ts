@@ -92,6 +92,15 @@ export function splitPageIntoParagraphs(
       continue;
     }
 
+    const tabLines = rawNonEmptyLines.filter((line) => line.includes('\t'));
+    if (rawNonEmptyLines.length >= 2 && tabLines.length >= 2 && tabLines.length >= Math.ceil(rawNonEmptyLines.length * 0.6)) {
+      results.push({
+        text: rawNonEmptyLines.map((line) => line.replace(/ +/g, ' ').trim()).join('\n'),
+        offset,
+      });
+      continue;
+    }
+
     const lines = rawNonEmptyLines.map((line) => line.replace(/\s+/g, ' ').trim());
 
     const tocLineCount = lines.filter((line) => TOC_LINE_RE.test(line)).length;

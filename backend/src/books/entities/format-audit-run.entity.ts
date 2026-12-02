@@ -59,6 +59,7 @@ export class FormatAuditRun {
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 
-  @CreateDateColumn({ type: 'timestamp' })
+  @Index()
+  @CreateDateColumn()
   createdAt!: Date;
 }

@@ -36,6 +36,18 @@ export async function syncBookAuditReports(
   let reportsUpdated = 0;
   let reportsAutoClosed = 0;
 
+  const existingForBook = await repo.find({ where: { bookId } });
+  const existingByKey = new Map<string, BookFormatReport>();
+  for (const row of existingForBook) {
+    if (row.status !== 'open' && row.status !== 'in_progress' && row.status !== 'wontfix') {
+      continue;
+    }
+    const key = `${row.chunkId ?? ''}::${row.reason}`;
+    if (!existingByKey.has(key) || row.status === 'open') {
+      existingByKey.set(key, row);
+    }
+  }
+
   const activeKeys = new Set<string>();
 
   for (const issue of summary.issues) {
@@ -48,21 +60,16 @@ export async function syncBookAuditReports(
       extractorVersion: doc.extractorVersion ?? null,
     });
 
-    const existing = await repo.findOne({
-      where: {
-        bookId,
-        chunkId: issue.chunkId,
-        reason: issue.reason,
-        status: 'open',
-      },
-    });
+    const existing = existingByKey.get(key);
 
     if (existing) {
-      existing.description = existing.description ?? issue.description;
-      existing.excerpt = existing.excerpt ?? (issue.excerpt || null);
-      existing.metadata = meta;
-      await repo.save(existing);
-      reportsUpdated += 1;
+      if (existing.status === 'open') {
+        existing.description = existing.description ?? issue.description;
+        existing.excerpt = existing.excerpt ?? (issue.excerpt || null);
+        existing.metadata = meta;
+        await repo.save(existing);
+        reportsUpdated += 1;
+      }
     } else {
       const row = repo.create({
         bookId,
@@ -82,11 +89,8 @@ export async function syncBookAuditReports(
   }
 
   if (options.autoCloseResolved !== false) {
-    const openRows = await repo.find({
-      where: { bookId, status: 'open' },
-    });
-    for (const row of openRows) {
-      if (!isAutoAuditMetadata(row.metadata)) continue;
+    for (const row of existingForBook) {
+      if (row.status !== 'open' || !isAutoAuditMetadata(row.metadata)) continue;
       const key = `${row.chunkId ?? ''}::${row.reason}`;
       if (!activeKeys.has(key)) {
         row.status = 'fixed';
