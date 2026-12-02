@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DataSource, QueryRunner } from 'typeorm';
 import { BaselineSchema1795900000000 } from './migrations/1795900000000-BaselineSchema.js';
 import { FormatReportsBatch1796000000000 } from './migrations/1796000000000-FormatReportsBatch.js';
+import { FormatAuditRuns1796100000000 } from './migrations/1796100000000-FormatAuditRuns.js';
 import { runProdMigrations } from './run-migrations.js';
 
 describe('Database migrations runner (T6)', () => {
@@ -83,5 +84,19 @@ describe('Database migrations runner (T6)', () => {
     expect(joined).toContain('ADD COLUMN IF NOT EXISTS "screenshotKey"');
     expect(joined).toContain('ADD COLUMN IF NOT EXISTS "reportCount"');
     expect(joined).toContain('IDX_book_format_reports_status');
+  });
+
+  it('FormatAuditRuns1796100000000 creates format_audit_runs idempotently', async () => {
+    const queries: string[] = [];
+    const qr = {
+      query: vi.fn(async (sql: string) => {
+        queries.push(sql);
+      }),
+    } as unknown as QueryRunner;
+
+    await new FormatAuditRuns1796100000000().up(qr);
+    const joined = queries.join('\n');
+    expect(joined).toContain('CREATE TABLE IF NOT EXISTS "format_audit_runs"');
+    expect(joined).toContain('IDX_format_audit_runs_bookId');
   });
 });

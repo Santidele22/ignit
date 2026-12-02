@@ -368,6 +368,21 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
         .expect(200);
       expect(chunksRes.body.bookId).toBe(777);
       expect(Array.isArray(chunksRes.body.chunks)).toBe(true);
+
+      const telemetryRes = await request(server())
+        .get('/admin/format-reports/telemetry')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(telemetryRes.body.latestAuditVersion).toBe('v2');
+      expect(Array.isArray(telemetryRes.body.patternClusters)).toBe(true);
+
+      const canaryRes = await request(server())
+        .post('/admin/format-reports/canary')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ bookId: 777, sampledPages: 5, defectsFound: 0, notes: 'Clean sample' })
+        .expect(201);
+      expect(canaryRes.body.bookId).toBe(777);
+      expect(canaryRes.body.sampledPages).toBe(5);
     } finally {
       if (prev === undefined) delete process.env.IGNIT_TRIAGE_TOKEN;
       else process.env.IGNIT_TRIAGE_TOKEN = prev;

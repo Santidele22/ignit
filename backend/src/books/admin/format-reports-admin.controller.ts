@@ -28,6 +28,7 @@ import { requireSessionUser } from '../lib/book-access.js';
 import { BooksAdminService } from './books-admin.service.js';
 import { AdminFormatReportsQueryDto } from './dto/admin-format-reports-query.dto.js';
 import { AuditFormatReportsDto } from './dto/audit-format-reports.dto.js';
+import { RecordCanaryScanDto } from './dto/record-canary-scan.dto.js';
 import { UpdateFormatReportDto } from './dto/update-format-report.dto.js';
 
 /**
@@ -61,6 +62,24 @@ export class FormatReportsAdminController {
   @ApiCreatedResponse({ description: 'Audit summary counts' })
   audit(@Body() dto: AuditFormatReportsDto) {
     return this.booksAdminService.auditFormatReports(dto ?? {});
+  }
+
+  @Get('telemetry')
+  @ApiOperation({
+    summary: 'Get catalog quality KPIs, priority queues, pattern clusters, and Before->After audit deltas',
+  })
+  @ApiOkResponse({ description: 'Catalog quality telemetry' })
+  telemetry() {
+    return this.booksAdminService.getQualityTelemetry();
+  }
+
+  @Post('canary')
+  @ApiOperation({
+    summary: 'Record a Canary Deep-Scan sampling result on a 100%-scored or unread book',
+  })
+  @ApiCreatedResponse({ description: 'Recorded canary scan run' })
+  canary(@Body() dto: RecordCanaryScanDto) {
+    return this.booksAdminService.recordCanaryScan(dto);
   }
 
   @Post('books/:bookId/reextract')

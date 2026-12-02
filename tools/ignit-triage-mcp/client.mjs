@@ -107,7 +107,7 @@ export function createTriageClient({ apiUrl, token, fetchImpl = globalThis.fetch
       return request(`/admin/format-reports/books/${bookId}/chunks${qs ? `?${qs}` : ''}`);
     },
 
-    runFormatAudit({ bookId, limit } = {}) {
+    runFormatAudit({ bookId, limit, includePending } = {}) {
       const body = {};
       if (bookId !== undefined) {
         assertPositiveInt(bookId, 'bookId');
@@ -117,7 +117,26 @@ export function createTriageClient({ apiUrl, token, fetchImpl = globalThis.fetch
         assertPositiveInt(limit, 'limit');
         body.limit = Math.min(limit, 50);
       }
+      if (includePending !== undefined) {
+        body.includePending = Boolean(includePending);
+      }
       return request('/admin/format-reports/audit', { method: 'POST', body });
+    },
+
+    getQualityTelemetry() {
+      return request('/admin/format-reports/telemetry');
+    },
+
+    recordCanaryScan({ bookId, sampledPages, defectsFound, notes } = {}) {
+      assertPositiveInt(bookId, 'bookId');
+      assertPositiveInt(sampledPages, 'sampledPages');
+      const body = {
+        bookId,
+        sampledPages,
+        defectsFound: Math.max(0, Math.trunc(defectsFound ?? 0)),
+      };
+      if (typeof notes === 'string' && notes.trim()) body.notes = notes.trim();
+      return request('/admin/format-reports/canary', { method: 'POST', body });
     },
 
     reextractBook(bookId) {

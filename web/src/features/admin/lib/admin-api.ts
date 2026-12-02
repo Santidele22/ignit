@@ -336,6 +336,43 @@ export type ReextractBookReportsResult = {
 	remainingIssues: number;
 };
 
+export type AdminQualityTelemetry = {
+	latestAuditVersion: string;
+	kpis: {
+		totalBooksWithRuns: number;
+		totalRuns: number;
+		meanQualityScore: number | null;
+		booksAbove98Pct: number;
+		catalogLatestVersionPct: number;
+		canaryHitRate: number | null;
+		canaryTotalSampled: number;
+		canaryTotalDefects: number;
+	};
+	priorityQueue: {
+		lowestScoreBooks: Array<{
+			bookId: number;
+			bookTitle: string | null;
+			qualityScore: number;
+			defectsAfter: number;
+		}>;
+	};
+	recentRuns: Array<{
+		id: number;
+		bookId: number;
+		bookTitle: string | null;
+		actor: string;
+		scoreBefore: number | null;
+		scoreAfter: number;
+		delta: number;
+		createdAt: string;
+	}>;
+};
+
+/** `GET /admin/format-reports/telemetry` — catalog quality KPIs and Before->After deltas. */
+export function fetchAdminQualityTelemetry(): Promise<AdminQualityTelemetry> {
+	return getJson<AdminQualityTelemetry>('/admin/format-reports/telemetry');
+}
+
 /** `POST /admin/format-reports/audit` — runs deterministic catalog quality audit. */
 export function runAdminFormatAudit(
 	body: { bookId?: number; limit?: number } = {},

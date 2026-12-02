@@ -66,12 +66,39 @@ export const TOOLS = [
   {
     name: 'run_format_audit',
     description:
-      'Run the deterministic quality auditor on one book (bookId) or the latest published books (limit up to 50).',
+      'Run the deterministic quality auditor on one book (bookId) or the latest books (limit up to 50, optionally including pending-review books).',
     inputSchema: {
       type: 'object',
       properties: {
         bookId: { type: 'integer', minimum: 1 },
         limit: { type: 'integer', minimum: 1, maximum: 50 },
+        includePending: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_quality_telemetry',
+    description:
+      'Get catalog quality KPIs (meanQualityScore, books>=98%, Canary Hit Rate), priority queues, pattern clusters, and Before->After audit deltas.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'record_canary_scan',
+    description:
+      'Record a Canary Deep-Scan sampling result on a 100%-scored or unread book to track Canary Hit Rate.',
+    inputSchema: {
+      type: 'object',
+      required: ['bookId', 'sampledPages', 'defectsFound'],
+      properties: {
+        bookId: { type: 'integer', minimum: 1 },
+        sampledPages: { type: 'integer', minimum: 1, maximum: 100 },
+        defectsFound: { type: 'integer', minimum: 0, maximum: 100 },
+        notes: { type: 'string' },
       },
       additionalProperties: false,
     },
@@ -105,7 +132,10 @@ export const TOOLS = [
             type: 'object',
             required: ['op', 'id'],
             properties: {
-              op: { type: 'string', enum: ['reclassify', 'drop', 'merge', 'set_diagram', 'set_table'] },
+              op: {
+                type: 'string',
+                enum: ['reclassify', 'drop', 'merge', 'set_diagram', 'set_table', 'repair_text'],
+              },
               id: { type: 'string' },
               type: {
                 type: 'string',
@@ -113,6 +143,7 @@ export const TOOLS = [
               },
               level: { type: 'integer', enum: [1, 2, 3] },
               reason: { type: 'string' },
+              text: { type: 'string' },
               diagram: { type: 'object' },
               headers: { type: 'array', items: { type: 'string' } },
               rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
@@ -188,6 +219,10 @@ export function createMcpHandler(client) {
         return jsonTextResult(await client.getBookChunks(args));
       case 'run_format_audit':
         return jsonTextResult(await client.runFormatAudit(args));
+      case 'get_quality_telemetry':
+        return jsonTextResult(await client.getQualityTelemetry());
+      case 'record_canary_scan':
+        return jsonTextResult(await client.recordCanaryScan(args));
       case 'reextract_book':
         return jsonTextResult(await client.reextractBook(args.bookId));
       case 'patch_book_chunks':
