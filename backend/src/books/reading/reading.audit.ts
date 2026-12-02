@@ -1,7 +1,8 @@
 import type { FormatReportReason } from '../entities/format-report.entity.js';
 import type { BookReadingDocument, ReadingChunk } from './reading.types.js';
 
-export const MAX_AUDIT_ISSUES_PER_BOOK = 15;
+export const AUDIT_RULESET_VERSION = 'v2';
+export const MAX_AUDIT_ISSUES_PER_BOOK = 50;
 
 export type AuditRuleId =
   | 'empty_document'
@@ -319,4 +320,137 @@ export function auditReadingDocument(doc: BookReadingDocument): ReadingAuditIssu
   }
 
   return issues;
+}
+
+export interface ReadingOutlier {
+  chunkId: string;
+  page: number;
+  score: number;
+  signals: string[];
+  excerpt: string;
+}
+
+export interface ReadingQualitySummary {
+  auditVersion: string;
+  qualityScore: number;
+  defectDensity: number;
+  issueCount: number;
+  byRuleId: Record<string, number>;
+  outliers: ReadingOutlier[];
+  issues: ReadingAuditIssue[];
+}
+
+const RULE_WEIGHT: Record<AuditRuleId, number> = {
+  empty_document: 100,
+  replacement_or_pua_chars: 3,
+  mojibake_sequence: 3,
+  flattened_table: 2,
+  detached_subscripts: 2,
+  split_code_block: 2,
+  empty_page_gap: 2,
+  hyphen_line_break: 1.5,
+  unmerged_cross_page_sentence: 1.5,
+  overlong_heading: 1.5,
+  repeated_running_header: 1.5,
+  missing_diagram: 1,
+};
+
+const DANGLING_ENDING_RE =
+  /(?:[,(;:]\s*$|\b(?:de|del|la|el|los|las|un|una|en|con|por|para|que|y)\s*$)/i;
+
+function nonLetterRatio(text: string): number {
+  const compact = text.replace(/\s+/g, '');
+  if (!compact) return 0;
+  const letters = (compact.match(/\p{L}/gu) ?? []).length;
+  return 1 - letters / compact.length;
+}
+
+export function summarizeReadingQuality(doc: BookReadingDocument): ReadingQualitySummary {
+  const issues = auditReadingDocument(doc);
+  const byRuleId: Record<string, number> = {};
+  let weightedSum = 0;
+
+  for (const issue of issues) {
+    byRuleId[issue.rule] = (byRuleId[issue.rule] ?? 0) + 1;
+    weightedSum += RULE_WEIGHT[issue.rule] ?? 1;
+  }
+
+  const chunkCount = doc.chunks.length;
+  const qualityScore =
+    chunkCount === 0 || doc.ocrPending
+      ? 0
+      : Number(
+          Math.max(0, 100 - Math.min(100, (weightedSum / Math.max(chunkCount, 20)) * 100)).toFixed(1),
+        );
+  const defectDensity =
+    chunkCount === 0 ? 0 : Number(((issues.length / chunkCount) * 1000).toFixed(2));
+
+  const flaggedIds = new Set(issues.map((i) => i.chunkId));
+  const paraRatios = doc.chunks
+    .filter((c) => c.type === 'para' && c.text.trim().length >= 25)
+    .map((c) => nonLetterRatio(c.text))
+    .sort((a, b) => a - b);
+  const medianRatio = paraRatios.length > 0 ? paraRatios[Math.floor(paraRatios.length / 2)] : 0.15;
+
+  const outliers: ReadingOutlier[] = [];
+  for (let i = 0; i < doc.chunks.length; i += 1) {
+    const chunk = doc.chunks[i];
+    if (chunk.type !== 'para' || flaggedIds.has(chunk.id)) continue;
+    const text = chunk.text.trim();
+    if (!text) continue;
+
+    const signals: string[] = [];
+    let score = 0;
+
+    if (text.length >= 25) {
+      const ratio = nonLetterRatio(text);
+      if (ratio >= Math.max(0.38, medianRatio + 0.22)) {
+        signals.push('entropy_spike');
+        score += 45;
+      }
+    }
+
+    const next = doc.chunks[i + 1];
+    if (
+      text.length >= 16 &&
+      DANGLING_ENDING_RE.test(text) &&
+      (!next || next.type !== 'para' || next.page !== chunk.page)
+    ) {
+      signals.push('dangling_ending');
+      score += 30;
+    }
+
+    if (
+      text.length <= 45 &&
+      doc.chunks[i - 1]?.type === 'para' &&
+      doc.chunks[i - 1].text.trim().length <= 45 &&
+      next?.type === 'para' &&
+      next.text.trim().length <= 45
+    ) {
+      signals.push('short_burst');
+      score += 20;
+    }
+
+    if (score > 0) {
+      outliers.push({
+        chunkId: chunk.id,
+        page: chunk.page,
+        score,
+        signals,
+        excerpt: makeExcerpt(text),
+      });
+    }
+  }
+
+  outliers.sort((a, b) => b.score - a.score || a.page - b.page);
+
+  return {
+    auditVersion: AUDIT_RULESET_VERSION,
+    qualityScore,
+    defectDensity,
+    issueCount: issues.length,
+    byRuleId,
+    outliers: outliers.slice(0, 10),
+    issues,
+  };
 }

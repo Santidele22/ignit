@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { auditReadingDocument, MAX_AUDIT_ISSUES_PER_BOOK } from './reading.audit.js';
+import {
+  AUDIT_RULESET_VERSION,
+  auditReadingDocument,
+  MAX_AUDIT_ISSUES_PER_BOOK,
+  summarizeReadingQuality,
+} from './reading.audit.js';
 import type { BookReadingDocument, ReadingChunk } from './reading.types.js';
 
 function chunk(overrides: Partial<ReadingChunk> & { id: string }): ReadingChunk {
@@ -97,10 +102,10 @@ describe('auditReadingDocument (Phase 2 deterministic auditor)', () => {
   });
 
   it('flags mid-book empty page gaps and caps total issues per book', () => {
-    const manyBroken = Array.from({ length: 25 }, (_, idx) =>
+    const manyBroken = Array.from({ length: 60 }, (_, idx) =>
       chunk({ id: `c-${idx + 1}-1`, page: idx + 1, text: `Corrupt \uFFFD ${idx}` }),
     );
-    const capped = auditReadingDocument(doc(manyBroken, { pdfPages: 30 }));
+    const capped = auditReadingDocument(doc(manyBroken, { pdfPages: 65 }));
     expect(capped).toHaveLength(MAX_AUDIT_ISSUES_PER_BOOK);
 
     const gapRes = auditReadingDocument(
@@ -201,5 +206,41 @@ describe('auditReadingDocument (Phase 2 deterministic auditor)', () => {
       ['p0031.2174', 'broken_layout', 'flattened_table'],
       ['p0026.1313', 'ocr_noise', 'detached_subscripts'],
     ]);
+  });
+
+  it('computes versioned qualityScore, defectDensity, and statistical outliers for unknown defects', () => {
+    const cleanParas = Array.from({ length: 18 }, (_, i) =>
+      chunk({
+        id: `c-1-${i}`,
+        page: 1,
+        text: `Este es un párrafo normal y bien redactado número ${i + 1} sobre arquitectura de software.`,
+      }),
+    );
+    const weirdProse = chunk({
+      id: 'c-2-1',
+      page: 2,
+      text: '6643 1 6 0.51 20 6643 2 1 1.33 0 6643 3 2 13.22 0 6645 1 10 41.71 0 6645 2 6 3.40',
+    });
+    const dangling = chunk({
+      id: 'c-2-2',
+      page: 2,
+      text: 'La estructura de la relación depende de',
+    });
+    const nextPageHeading = chunk({
+      id: 'c-3-1',
+      page: 3,
+      type: 'heading',
+      text: 'Capítulo 2',
+    });
+
+    const summary = summarizeReadingQuality(
+      doc([...cleanParas, weirdProse, dangling, nextPageHeading], { pdfPages: 3 }),
+    );
+
+    expect(summary.auditVersion).toBe(AUDIT_RULESET_VERSION);
+    expect(summary.qualityScore).toBe(100);
+    expect(summary.defectDensity).toBe(0);
+    expect(summary.outliers.map((o) => o.chunkId)).toContain('c-2-1');
+    expect(summary.outliers.map((o) => o.chunkId)).toContain('c-2-2');
   });
 });

@@ -23,6 +23,7 @@ import type { PdfFirewallReport } from '../pdf-firewall/pdf-firewall.types.js';
 import { persistBookIgb1, readBookIgb1 } from '../igb/igb1.storage.js';
 import { extractReadingFromPdf } from '../reading/book-reading.extractor.js';
 import { auditReadingDocument } from '../reading/reading.audit.js';
+import { syncBookAuditReports } from '../reading/reading.audit-sync.js';
 import { extractReadingFromEpub } from '../reading/reading.epub.js';
 import { normalizeReadingDocument } from '../reading/reading.normalizer.js';
 import { detectBookFormat, detectBookFormatFromHeader } from '../pdf.util.js';
@@ -302,6 +303,11 @@ export class BooksAdminService {
           .catch(() => undefined);
         await this.bookStorage.putJson(readingJsonKey(book.id), finalDoc).catch(() => undefined);
       }
+      if (this.formatReportsRepository) {
+        await syncBookAuditReports(this.formatReportsRepository, book.id, finalDoc).catch(
+          () => undefined,
+        );
+      }
 
       return {
         bookId: book.id,
@@ -347,6 +353,11 @@ export class BooksAdminService {
           .putJson(readingDeterministicJsonKey(book.id), deterministicDoc)
           .catch(() => undefined);
         await this.bookStorage.putJson(readingJsonKey(book.id), finalDoc).catch(() => undefined);
+      }
+      if (this.formatReportsRepository) {
+        await syncBookAuditReports(this.formatReportsRepository, book.id, finalDoc).catch(
+          () => undefined,
+        );
       }
 
       return {
@@ -450,6 +461,11 @@ export class BooksAdminService {
         await this.bookStorage
           .putJson(readingJsonKey(book.id), result.document)
           .catch(() => undefined);
+      }
+      if (this.formatReportsRepository) {
+        await syncBookAuditReports(this.formatReportsRepository, book.id, result.document).catch(
+          () => undefined,
+        );
       }
     }
 
@@ -589,13 +605,14 @@ export class BooksAdminService {
     issuesFound: number;
     reportsCreated: number;
     reportsUpdated: number;
+    reportsAutoClosed: number;
   }> {
     const repo = this.requireFormatReportsRepository();
     const books =
       dto.bookId !== undefined
         ? [await findBookOrFail(this.booksRepository, dto.bookId)]
         : await this.booksRepository.find({
-            where: { published: true, reviewStatus: 'approved' },
+            ...(dto.includePending ? {} : { where: { published: true, reviewStatus: 'approved' } }),
             order: { id: 'DESC' },
             take: Math.min(Math.max(dto.limit ?? 20, 1), 50),
           });
@@ -604,6 +621,7 @@ export class BooksAdminService {
     let issuesFound = 0;
     let reportsCreated = 0;
     let reportsUpdated = 0;
+    let reportsAutoClosed = 0;
 
     for (const book of books) {
       const fromIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
@@ -611,50 +629,14 @@ export class BooksAdminService {
       if (!doc) continue;
 
       auditedBooks += 1;
-      const issues = auditReadingDocument(doc);
-      issuesFound += issues.length;
-
-      for (const issue of issues) {
-        const meta = JSON.stringify({
-          source: 'auto_audit',
-          rule: issue.rule,
-          extractorVersion: doc.extractorVersion ?? null,
-        });
-        const existing = await repo.findOne({
-          where: {
-            bookId: book.id,
-            chunkId: issue.chunkId,
-            reason: issue.reason,
-            status: 'open',
-          },
-        });
-
-        if (existing) {
-          existing.description = existing.description ?? issue.description;
-          existing.excerpt = existing.excerpt ?? (issue.excerpt || null);
-          if (!existing.metadata) existing.metadata = meta;
-          await repo.save(existing);
-          reportsUpdated += 1;
-        } else {
-          const row = repo.create({
-            bookId: book.id,
-            userId: 'system:audit',
-            chunkId: issue.chunkId,
-            page: issue.page,
-            reason: issue.reason,
-            excerpt: issue.excerpt || null,
-            description: issue.description,
-            metadata: meta,
-            status: 'open',
-            reportCount: 1,
-          });
-          await repo.save(row);
-          reportsCreated += 1;
-        }
-      }
+      const synced = await syncBookAuditReports(repo, book.id, doc);
+      issuesFound += synced.summary.issueCount;
+      reportsCreated += synced.reportsCreated;
+      reportsUpdated += synced.reportsUpdated;
+      reportsAutoClosed += synced.reportsAutoClosed;
     }
 
-    return { auditedBooks, issuesFound, reportsCreated, reportsUpdated };
+    return { auditedBooks, issuesFound, reportsCreated, reportsUpdated, reportsAutoClosed };
   }
 
   /**

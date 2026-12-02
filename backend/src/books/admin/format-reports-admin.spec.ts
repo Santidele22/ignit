@@ -313,6 +313,7 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
       issuesFound: 1,
       reportsCreated: 1,
       reportsUpdated: 0,
+      reportsAutoClosed: 0,
     });
 
     const second = await request(server())
@@ -327,6 +328,7 @@ describe('Admin Format Reports (GET/PATCH /admin/format-reports)', () => {
       issuesFound: 1,
       reportsCreated: 0,
       reportsUpdated: 1,
+      reportsAutoClosed: 0,
     });
   });
 
