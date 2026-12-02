@@ -385,9 +385,7 @@ export class BooksAdminService {
         ).catch(() => null);
         if (synced) {
           await this.recordAuditRun(book.id, 'normalizer', synced.summary, {
-            scoreBefore: beforeSummary.qualityScore,
-            defectsBefore: beforeSummary.issueCount,
-            notes: 'reextractReading(igb1)',
+            notes: 'reextractReading(source)',
           });
         }
       }
