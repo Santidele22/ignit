@@ -10,6 +10,7 @@ export type FormatAuditRunActor =
   | 'ingest'
   | 'normalizer'
   | 'mcp-auto-triage'
+  | 'backend-cron'
   | 'admin'
   | 'canary';
 

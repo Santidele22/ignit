@@ -5,6 +5,8 @@ import { BooksAdminController } from './admin/books-admin.controller.js';
 import { AiStyleReferenceController } from './admin/ai-style-reference.controller.js';
 import { FormatReportsAdminController } from './admin/format-reports-admin.controller.js';
 import { BooksAdminService } from './admin/books-admin.service.js';
+import { VigiliaAutoTriageController } from './admin/vigilia-auto-triage.controller.js';
+import { VigiliaAutoTriageService } from './admin/vigilia-auto-triage.service.js';
 import { DailyCatalogController } from './catalog/daily-catalog.controller.js';
 import { DailyCatalogService } from './catalog/daily-catalog.service.js';
 import { BooksController } from './books.controller.js';
@@ -33,11 +35,13 @@ import { BOOK_STORAGE, createBookStorage } from './storage/book-storage.js';
     BooksAdminController,
     AiStyleReferenceController,
     FormatReportsAdminController,
+    VigiliaAutoTriageController,
     DailyCatalogController,
   ],
   providers: [
     BooksService,
     BooksAdminService,
+    VigiliaAutoTriageService,
     DailyCatalogService,
     BookOwnerGuard,
     {

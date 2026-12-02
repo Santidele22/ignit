@@ -283,6 +283,7 @@ export class BooksAdminService {
    */
   async reextractReading(
     id: number,
+    options?: { actor?: FormatAuditRunActor },
   ): Promise<{ bookId: number; totalChunks: number } & AiRefinementSummary> {
     const book = await findBookOrFail(this.booksRepository, id);
 
@@ -324,7 +325,7 @@ export class BooksAdminService {
           finalDoc,
         ).catch(() => null);
         if (synced) {
-          await this.recordAuditRun(book.id, 'normalizer', synced.summary, {
+          await this.recordAuditRun(book.id, options?.actor ?? 'normalizer', synced.summary, {
             scoreBefore: beforeSummary.qualityScore,
             defectsBefore: beforeSummary.issueCount,
             notes: 'reextractReading(igb1)',
@@ -384,7 +385,7 @@ export class BooksAdminService {
           finalDoc,
         ).catch(() => null);
         if (synced) {
-          await this.recordAuditRun(book.id, 'normalizer', synced.summary, {
+          await this.recordAuditRun(book.id, options?.actor ?? 'normalizer', synced.summary, {
             notes: 'reextractReading(source)',
           });
         }
@@ -441,7 +442,11 @@ export class BooksAdminService {
   }
 
   /** Applies manual admin structural patches (`reclassify`, `drop`, `merge`, `set_diagram`) to reading storage. */
-  async patchReadingChunks(id: number, rawPatches: unknown) {
+  async patchReadingChunks(
+    id: number,
+    rawPatches: unknown,
+    options?: { actor?: FormatAuditRunActor; enforceSafetyLimits?: boolean },
+  ) {
     const book = await findBookOrFail(this.booksRepository, id);
     const fromIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
     const current = fromIgb ?? (await this.loadReadingSidecar(book.id, 'current'));
@@ -473,7 +478,7 @@ export class BooksAdminService {
 
     const beforeSummary = summarizeReadingQuality(current);
     const result = applyRefinementPatches(current, patches, 'manual-admin', {
-      enforceSafetyLimits: false,
+      enforceSafetyLimits: options?.enforceSafetyLimits ?? false,
     });
 
     if (result.summary.applied) {
@@ -504,7 +509,7 @@ export class BooksAdminService {
           () => undefined,
         );
       }
-      await this.recordAuditRun(book.id, 'mcp-auto-triage', afterSummary, {
+      await this.recordAuditRun(book.id, options?.actor ?? 'mcp-auto-triage', afterSummary, {
         scoreBefore: beforeSummary.qualityScore,
         defectsBefore: beforeSummary.issueCount,
         notes: `patch:${patches.map((p) => p.op).join(',')}`,

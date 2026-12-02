@@ -1,0 +1,33 @@
+name: Vigilia Auto-Triage
+
+on:
+  schedule:
+    # Every 6 hours (UTC)
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: vigilia-auto-triage
+  cancel-in-progress: false
+
+jobs:
+  auto-triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger backend auto-triage cron
+        env:
+          API_URL: ${{ secrets.IGNIT_API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing IGNIT_API_URL or CRON_SECRET repository secret."
+            exit 1
+          fi
+          BASE_URL="${API_URL%/}"
+          curl --silent --show-error --fail-with-body \
+            --retry 2 --retry-delay 15 --max-time 120 \
+            -X POST "${BASE_URL}/admin/format-reports/auto-triage" \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{}'
