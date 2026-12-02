@@ -129,6 +129,11 @@ export function validateRefinerPatches(rawPatches: unknown): RefinerPatch[] {
         headers = rec.headers.map((cell) => String(cell ?? '').replace(/\s+/g, ' ').trim().slice(0, 120));
       }
       patches.push({ op: 'set_table', id, ...(headers ? { headers } : {}), rows });
+    } else if (op === 'repair_text') {
+      const text = typeof rec.text === 'string' ? rec.text.trim() : '';
+      if (!text || text.length > 8_000) continue;
+      const reason = typeof rec.reason === 'string' ? rec.reason.trim().slice(0, 160) : undefined;
+      patches.push({ op: 'repair_text', id, text, ...(reason ? { reason } : {}) });
     }
   }
 
@@ -157,6 +162,7 @@ export function applyRefinementPatches(
   const reclassifyById = new Map<string, Extract<RefinerPatch, { op: 'reclassify' }>>();
   const setDiagramById = new Map<string, Extract<RefinerPatch, { op: 'set_diagram' }>>();
   const setTableById = new Map<string, Extract<RefinerPatch, { op: 'set_table' }>>();
+  const repairTextById = new Map<string, Extract<RefinerPatch, { op: 'repair_text' }>>();
   const mergeIds = new Set<string>();
   const dropById = new Map<string, string>();
   const recommendById = new Map<string, string>();
@@ -167,6 +173,7 @@ export function applyRefinementPatches(
     if (patch.op === 'reclassify') reclassifyById.set(patch.id, patch);
     else if (patch.op === 'set_diagram' && !enforceSafetyLimits) setDiagramById.set(patch.id, patch);
     else if (patch.op === 'set_table' && !enforceSafetyLimits) setTableById.set(patch.id, patch);
+    else if (patch.op === 'repair_text' && !enforceSafetyLimits) repairTextById.set(patch.id, patch);
     else if (patch.op === 'merge') mergeIds.add(patch.id);
     else if (patch.op === 'drop') {
       dropById.set(patch.id, patch.reason ?? 'Ruido de maquetación o conversión');
@@ -268,6 +275,22 @@ export function applyRefinementPatches(
       delete working.level;
       delete working.runs;
       reclassified += 1;
+    }
+
+    const repairPatch = repairTextById.get(working.id);
+    if (
+      repairPatch &&
+      working.type !== 'diagram' &&
+      working.type !== 'table' &&
+      working.type !== 'list'
+    ) {
+      const origNonSpace = working.text.replace(/\s+/g, '').length;
+      const nextNonSpace = repairPatch.text.replace(/\s+/g, '').length;
+      if (nextNonSpace >= Math.floor(origNonSpace * 0.45)) {
+        working.text = repairPatch.text;
+        delete working.runs;
+        reclassified += 1;
+      }
     }
 
     const flagReason = flagCorruptById.get(current.id);

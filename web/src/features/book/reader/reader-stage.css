@@ -66,8 +66,12 @@ body.vigilia-body[data-layout="paginated"] .text > * {
 	margin-bottom:32px;
 	text-align:var(--reader-align);
 	hyphens:var(--reader-hyphens);
+	hyphenate-limit-chars:10 4 4;
 	color:var(--w-foreground);
 	transition:opacity .55s ease;
+}
+.text :is(code, kbd, samp, table, th, td, .reader-inline-code, .reader-diagram) {
+	hyphens:none;
 }
 .text p strong { font-weight:600; }
 .text .reader-inline-code {

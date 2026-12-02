@@ -118,6 +118,12 @@ describe('ignit-triage-mcp', () => {
       'PATCH /admin/format-reports/10': {
         body: { id: 10, status: 'fixed', resolutionNote: 'Re-extracted' },
       },
+      'GET /admin/format-reports/telemetry': {
+        body: { latestAuditVersion: 'v2', kpis: { meanQualityScore: 96.5 } },
+      },
+      'POST /admin/format-reports/canary': {
+        body: { id: 1, bookId: 7, actor: 'canary', canarySampledPages: 5, canaryDefectsFound: 0 },
+      },
     });
     const handle = createMcpHandler(
       createTriageClient({ apiUrl: 'https://api.ignit.test', token: TOKEN, fetchImpl }),
@@ -171,7 +177,26 @@ describe('ignit-triage-mcp', () => {
       },
     });
     assert.equal(JSON.parse(update.result.content[0].text).status, 'fixed');
-    assert.equal(calls.length, 4);
+
+    const telemetry = await handle({
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: { name: 'get_quality_telemetry', arguments: {} },
+    });
+    assert.equal(JSON.parse(telemetry.result.content[0].text).latestAuditVersion, 'v2');
+
+    const canary = await handle({
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'tools/call',
+      params: {
+        name: 'record_canary_scan',
+        arguments: { bookId: 7, sampledPages: 5, defectsFound: 0, notes: 'Clean' },
+      },
+    });
+    assert.equal(JSON.parse(canary.result.content[0].text).actor, 'canary');
+    assert.equal(calls.length, 6);
   });
 
   it('returns tool error without leaking token when token is missing or API rejects', async () => {

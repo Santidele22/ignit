@@ -35,6 +35,8 @@ import { saveBookFirewallReport } from './book-firewall-report.js';
 import { emptyReadingDocument } from './book-reading.js';
 import { readingDeterministicJsonKey, readingJsonKey } from './book-sidecar-keys.js';
 import { persistBookIgb1 } from '../igb/igb1.storage.js';
+import type { BookFormatReport } from '../entities/format-report.entity.js';
+import { syncBookAuditReports } from '../reading/reading.audit-sync.js';
 
 /** The multer temp file as the controller forwards it. */
 export type UploadedPdf = {
@@ -60,6 +62,7 @@ const UNREADABLE_FILE_MESSAGE = 'El archivo subido no se pudo leer para validarl
  */
 export type AttachBookFileOptions = {
   publishRequested?: boolean;
+  formatReportsRepository?: Repository<BookFormatReport>;
 };
 
 export async function attachBookFile(
@@ -258,6 +261,12 @@ export async function attachBookFile(
 
   if (firewallReport) {
     await saveBookFirewallReport(book.id, firewallReport, bookStorage).catch(() => undefined);
+  }
+
+  if (options.formatReportsRepository) {
+    await syncBookAuditReports(options.formatReportsRepository, book.id, readingDoc).catch(
+      () => undefined,
+    );
   }
 
   return book;

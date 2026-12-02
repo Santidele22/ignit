@@ -12,12 +12,22 @@ import { BooksService } from './books.service.js';
 import { Book } from './entities/book.entity.js';
 import { DownloadEvent } from './entities/download-event.entity.js';
 import { BookFormatReport } from './entities/format-report.entity.js';
+import { FormatAuditRun } from './entities/format-audit-run.entity.js';
 import { ReadingState } from './entities/reading-state.entity.js';
 import { BookOwnerGuard } from './guards/book-owner.guard.js';
 import { BOOK_STORAGE, createBookStorage } from './storage/book-storage.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Book, DownloadEvent, ReadingState, User, BookFormatReport])],
+  imports: [
+    TypeOrmModule.forFeature([
+      Book,
+      DownloadEvent,
+      ReadingState,
+      User,
+      BookFormatReport,
+      FormatAuditRun,
+    ]),
+  ],
   controllers: [
     BooksController,
     BooksAdminController,

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { Injectable, Inject, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, Inject, NotFoundException, Optional, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type FindOptionsWhere, type Repository } from 'typeorm';
 import { paginate } from '../../common/pagination/paginate.js';
@@ -16,13 +16,23 @@ import {
   FORMAT_REPORT_RESOLUTION_NOTE_MAX_LENGTH,
   type FormatReportStatus,
 } from '../entities/format-report.entity.js';
+import {
+  FormatAuditRun,
+  type FormatAuditRunActor,
+} from '../entities/format-audit-run.entity.js';
 import { findBookOrFail } from '../lib/book-lookup.js';
 import { loadBookFirewallReport } from '../lib/book-firewall-report.js';
 import { readingDeterministicJsonKey, readingJsonKey } from '../lib/book-sidecar-keys.js';
 import type { PdfFirewallReport } from '../pdf-firewall/pdf-firewall.types.js';
 import { persistBookIgb1, readBookIgb1 } from '../igb/igb1.storage.js';
 import { extractReadingFromPdf } from '../reading/book-reading.extractor.js';
-import { auditReadingDocument } from '../reading/reading.audit.js';
+import {
+  AUDIT_RULESET_VERSION,
+  auditReadingDocument,
+  summarizeReadingQuality,
+  type ReadingQualitySummary,
+} from '../reading/reading.audit.js';
+import { syncBookAuditReports } from '../reading/reading.audit-sync.js';
 import { extractReadingFromEpub } from '../reading/reading.epub.js';
 import { normalizeReadingDocument } from '../reading/reading.normalizer.js';
 import { detectBookFormat, detectBookFormatFromHeader } from '../pdf.util.js';
@@ -48,6 +58,7 @@ import {
 import type { AdminBooksQueryDto } from './dto/admin-books-query.dto.js';
 import type { AdminFormatReportsQueryDto } from './dto/admin-format-reports-query.dto.js';
 import type { AuditFormatReportsDto } from './dto/audit-format-reports.dto.js';
+import type { RecordCanaryScanDto } from './dto/record-canary-scan.dto.js';
 import type { ReviewBookDto } from './dto/review-book.dto.js';
 import type { UnpublishBookDto } from './dto/unpublish-book.dto.js';
 import type { UpdateFormatReportDto } from './dto/update-format-report.dto.js';
@@ -89,6 +100,9 @@ export class BooksAdminService {
     @Optional()
     @InjectRepository(BookFormatReport)
     private readonly formatReportsRepository?: Repository<BookFormatReport>,
+    @Optional()
+    @InjectRepository(FormatAuditRun)
+    private readonly auditRunsRepository?: Repository<FormatAuditRun>,
   ) {}
 
   /** One page of the queue, newest rows last, with the owner email joined in. */
@@ -282,6 +296,7 @@ export class BooksAdminService {
       if (!existingIgb || existingIgb.chunks.length === 0) {
         throw new NotFoundException('Este libro IGB1 no tiene lectura extraída recuperable');
       }
+      const beforeSummary = summarizeReadingQuality(existingIgb);
       const normalized = normalizeReadingDocument(existingIgb);
       const refined = await refineReadingDocument(normalized);
       const finalDoc = refined.summary.applied ? refined.document : normalized;
@@ -301,6 +316,20 @@ export class BooksAdminService {
           .putJson(readingDeterministicJsonKey(book.id), normalized)
           .catch(() => undefined);
         await this.bookStorage.putJson(readingJsonKey(book.id), finalDoc).catch(() => undefined);
+      }
+      if (this.formatReportsRepository) {
+        const synced = await syncBookAuditReports(
+          this.formatReportsRepository,
+          book.id,
+          finalDoc,
+        ).catch(() => null);
+        if (synced) {
+          await this.recordAuditRun(book.id, 'normalizer', synced.summary, {
+            scoreBefore: beforeSummary.qualityScore,
+            defectsBefore: beforeSummary.issueCount,
+            notes: 'reextractReading(igb1)',
+          });
+        }
       }
 
       return {
@@ -347,6 +376,18 @@ export class BooksAdminService {
           .putJson(readingDeterministicJsonKey(book.id), deterministicDoc)
           .catch(() => undefined);
         await this.bookStorage.putJson(readingJsonKey(book.id), finalDoc).catch(() => undefined);
+      }
+      if (this.formatReportsRepository) {
+        const synced = await syncBookAuditReports(
+          this.formatReportsRepository,
+          book.id,
+          finalDoc,
+        ).catch(() => null);
+        if (synced) {
+          await this.recordAuditRun(book.id, 'normalizer', synced.summary, {
+            notes: 'reextractReading(source)',
+          });
+        }
       }
 
       return {
@@ -430,11 +471,18 @@ export class BooksAdminService {
       }
     }
 
+    const beforeSummary = summarizeReadingQuality(current);
     const result = applyRefinementPatches(current, patches, 'manual-admin', {
       enforceSafetyLimits: false,
     });
 
     if (result.summary.applied) {
+      const afterSummary = summarizeReadingQuality(result.document);
+      if (afterSummary.qualityScore < beforeSummary.qualityScore) {
+        throw new BadRequestException(
+          `Parche rechazado por degradar qualityScore (${beforeSummary.qualityScore} -> ${afterSummary.qualityScore}).`,
+        );
+      }
       if (fromIgb && typeof this.bookStorage.putBuffer === 'function') {
         const persisted = await persistBookIgb1(this.bookStorage, book, result.document);
         book.igbPath = persisted.igbPath;
@@ -451,6 +499,16 @@ export class BooksAdminService {
           .putJson(readingJsonKey(book.id), result.document)
           .catch(() => undefined);
       }
+      if (this.formatReportsRepository) {
+        await syncBookAuditReports(this.formatReportsRepository, book.id, result.document).catch(
+          () => undefined,
+        );
+      }
+      await this.recordAuditRun(book.id, 'mcp-auto-triage', afterSummary, {
+        scoreBefore: beforeSummary.qualityScore,
+        defectsBefore: beforeSummary.issueCount,
+        notes: `patch:${patches.map((p) => p.op).join(',')}`,
+      });
     }
 
     return {
@@ -589,13 +647,14 @@ export class BooksAdminService {
     issuesFound: number;
     reportsCreated: number;
     reportsUpdated: number;
+    reportsAutoClosed: number;
   }> {
     const repo = this.requireFormatReportsRepository();
     const books =
       dto.bookId !== undefined
         ? [await findBookOrFail(this.booksRepository, dto.bookId)]
         : await this.booksRepository.find({
-            where: { published: true, reviewStatus: 'approved' },
+            ...(dto.includePending ? {} : { where: { published: true, reviewStatus: 'approved' } }),
             order: { id: 'DESC' },
             take: Math.min(Math.max(dto.limit ?? 20, 1), 50),
           });
@@ -604,6 +663,7 @@ export class BooksAdminService {
     let issuesFound = 0;
     let reportsCreated = 0;
     let reportsUpdated = 0;
+    let reportsAutoClosed = 0;
 
     for (const book of books) {
       const fromIgb = await readBookIgb1(this.bookStorage, book).catch(() => null);
@@ -611,50 +671,259 @@ export class BooksAdminService {
       if (!doc) continue;
 
       auditedBooks += 1;
-      const issues = auditReadingDocument(doc);
-      issuesFound += issues.length;
+      const synced = await syncBookAuditReports(repo, book.id, doc);
+      await this.recordAuditRun(book.id, 'admin', synced.summary, {
+        notes: 'auditFormatReports',
+      });
+      issuesFound += synced.summary.issueCount;
+      reportsCreated += synced.reportsCreated;
+      reportsUpdated += synced.reportsUpdated;
+      reportsAutoClosed += synced.reportsAutoClosed;
+    }
 
-      for (const issue of issues) {
-        const meta = JSON.stringify({
-          source: 'auto_audit',
-          rule: issue.rule,
-          extractorVersion: doc.extractorVersion ?? null,
-        });
-        const existing = await repo.findOne({
-          where: {
-            bookId: book.id,
-            chunkId: issue.chunkId,
-            reason: issue.reason,
-            status: 'open',
-          },
-        });
+    return { auditedBooks, issuesFound, reportsCreated, reportsUpdated, reportsAutoClosed };
+  }
 
-        if (existing) {
-          existing.description = existing.description ?? issue.description;
-          existing.excerpt = existing.excerpt ?? (issue.excerpt || null);
-          if (!existing.metadata) existing.metadata = meta;
-          await repo.save(existing);
-          reportsUpdated += 1;
-        } else {
-          const row = repo.create({
-            bookId: book.id,
-            userId: 'system:audit',
-            chunkId: issue.chunkId,
-            page: issue.page,
-            reason: issue.reason,
-            excerpt: issue.excerpt || null,
-            description: issue.description,
-            metadata: meta,
-            status: 'open',
-            reportCount: 1,
-          });
-          await repo.save(row);
-          reportsCreated += 1;
+  async recordCanaryScan(dto: RecordCanaryScanDto) {
+    const book = await findBookOrFail(this.booksRepository, dto.bookId);
+    const repo = this.auditRunsRepository;
+    const latest = repo
+      ? await repo.findOne({ where: { bookId: book.id }, order: { id: 'DESC' } })
+      : null;
+    const scoreBefore = latest?.scoreAfter ?? 100;
+    const penalty = dto.defectsFound * 2;
+    const scoreAfter = Number(Math.max(0, scoreBefore - penalty).toFixed(1));
+
+    if (!repo) {
+      return {
+        bookId: book.id,
+        sampledPages: dto.sampledPages,
+        defectsFound: dto.defectsFound,
+        scoreAfter,
+      };
+    }
+
+    const row = repo.create({
+      bookId: book.id,
+      actor: 'canary',
+      auditVersion: AUDIT_RULESET_VERSION,
+      scoreBefore,
+      scoreAfter,
+      defectsBefore: latest?.defectsAfter ?? 0,
+      defectsAfter: (latest?.defectsAfter ?? 0) + dto.defectsFound,
+      outlierCount: latest?.outlierCount ?? 0,
+      byRuleJson: null,
+      canarySampledPages: dto.sampledPages,
+      canaryDefectsFound: dto.defectsFound,
+      notes: dto.notes?.trim() || null,
+    });
+    const saved = await repo.save(row);
+    return saved;
+  }
+
+  async getQualityTelemetry() {
+    const reportsRepo = this.requireFormatReportsRepository();
+    const openReports = await reportsRepo.find({
+      where: { status: 'open' },
+      order: { reportCount: 'DESC', createdAt: 'DESC' },
+      take: 250,
+    });
+
+    const userReportsWithScreenshots = openReports
+      .filter((r) => Boolean(r.screenshotKey))
+      .slice(0, 15)
+      .map((r) => ({
+        id: r.id,
+        bookId: r.bookId,
+        page: r.page,
+        reason: r.reason,
+        description: r.description,
+      }));
+
+    const clusterMap = new Map<string, { reason: string; rule: string; openCount: number; books: Set<number> }>();
+    for (const r of openReports) {
+      let rule = r.reason;
+      if (r.metadata) {
+        try {
+          const parsed = JSON.parse(r.metadata) as { rule?: unknown };
+          if (typeof parsed.rule === 'string') rule = parsed.rule;
+        } catch {
+          // ignore malformed metadata
         }
+      }
+      const key = `${r.reason}::${rule}`;
+      const entry = clusterMap.get(key) ?? {
+        reason: r.reason,
+        rule,
+        openCount: 0,
+        books: new Set<number>(),
+      };
+      entry.openCount += 1;
+      entry.books.add(r.bookId);
+      clusterMap.set(key, entry);
+    }
+
+    const patternClusters = [...clusterMap.values()]
+      .map((c) => ({
+        reason: c.reason,
+        rule: c.rule,
+        openCount: c.openCount,
+        bookCount: c.books.size,
+      }))
+      .sort((a, b) => b.bookCount - a.bookCount || b.openCount - a.openCount);
+
+    const allBooks = await this.booksRepository.find({
+      select: { id: true, title: true, reviewStatus: true, published: true },
+      order: { id: 'DESC' },
+      take: 200,
+    });
+    const titleById = new Map(allBooks.map((b) => [b.id, b.title]));
+
+    const runs = this.auditRunsRepository
+      ? await this.auditRunsRepository.find({ order: { id: 'DESC' }, take: 300 })
+      : [];
+
+    const latestByBook = new Map<number, FormatAuditRun>();
+    let canaryTotalSampled = 0;
+    let canaryTotalDefects = 0;
+    for (const run of runs) {
+      if (!latestByBook.has(run.bookId)) {
+        latestByBook.set(run.bookId, run);
+      }
+      if (run.actor === 'canary') {
+        canaryTotalSampled += run.canarySampledPages;
+        canaryTotalDefects += run.canaryDefectsFound;
       }
     }
 
-    return { auditedBooks, issuesFound, reportsCreated, reportsUpdated };
+    const latestValues = [...latestByBook.values()];
+    const totalBooksWithRuns = latestValues.length;
+    const meanQualityScore =
+      totalBooksWithRuns === 0
+        ? null
+        : Number(
+            (
+              latestValues.reduce((sum, r) => sum + r.scoreAfter, 0) / totalBooksWithRuns
+            ).toFixed(1),
+          );
+    const booksAbove98Pct =
+      totalBooksWithRuns === 0
+        ? 0
+        : Number(
+            (
+              (latestValues.filter((r) => r.scoreAfter >= 98).length / totalBooksWithRuns) *
+              100
+            ).toFixed(1),
+          );
+    const catalogLatestVersionPct =
+      allBooks.length === 0
+        ? 0
+        : Number(
+            (
+              (allBooks.filter(
+                (b) => latestByBook.get(b.id)?.auditVersion === AUDIT_RULESET_VERSION,
+              ).length /
+                allBooks.length) *
+              100
+            ).toFixed(1),
+          );
+    const canaryHitRate =
+      canaryTotalSampled === 0
+        ? null
+        : Number(((canaryTotalDefects / canaryTotalSampled) * 100).toFixed(1));
+
+    const lowestScoreBooks = [...latestValues]
+      .sort((a, b) => a.scoreAfter - b.scoreAfter || b.defectsAfter - a.defectsAfter)
+      .slice(0, 10)
+      .map((r) => ({
+        bookId: r.bookId,
+        bookTitle: titleById.get(r.bookId) ?? null,
+        qualityScore: r.scoreAfter,
+        defectsAfter: r.defectsAfter,
+        outlierCount: r.outlierCount,
+        auditVersion: r.auditVersion,
+      }));
+
+    const staleOrUnauditedBooks = allBooks
+      .filter((b) => latestByBook.get(b.id)?.auditVersion !== AUDIT_RULESET_VERSION)
+      .slice(0, 15)
+      .map((b) => ({
+        bookId: b.id,
+        bookTitle: b.title,
+        currentAuditVersion: latestByBook.get(b.id)?.auditVersion ?? null,
+      }));
+
+    const recentRuns = runs.slice(0, 15).map((r) => ({
+      id: r.id,
+      bookId: r.bookId,
+      bookTitle: titleById.get(r.bookId) ?? null,
+      actor: r.actor,
+      auditVersion: r.auditVersion,
+      scoreBefore: r.scoreBefore,
+      scoreAfter: r.scoreAfter,
+      delta: r.scoreBefore !== null ? Number((r.scoreAfter - r.scoreBefore).toFixed(1)) : 0,
+      defectsBefore: r.defectsBefore,
+      defectsAfter: r.defectsAfter,
+      notes: r.notes,
+      createdAt: r.createdAt,
+    }));
+
+    return {
+      latestAuditVersion: AUDIT_RULESET_VERSION,
+      kpis: {
+        totalBooksWithRuns,
+        totalRuns: runs.length,
+        meanQualityScore,
+        booksAbove98Pct,
+        catalogLatestVersionPct,
+        canaryHitRate,
+        canaryTotalSampled,
+        canaryTotalDefects,
+      },
+      priorityQueue: {
+        userReportsWithScreenshots,
+        lowestScoreBooks,
+        staleOrUnauditedBooks,
+      },
+      patternClusters,
+      recentRuns,
+    };
+  }
+
+  private async recordAuditRun(
+    bookId: number,
+    actor: FormatAuditRunActor,
+    summary: ReadingQualitySummary,
+    extra: { scoreBefore?: number | null; defectsBefore?: number | null; notes?: string } = {},
+  ): Promise<void> {
+    if (!this.auditRunsRepository) return;
+    try {
+      const prev =
+        extra.scoreBefore === undefined
+          ? await this.auditRunsRepository.findOne({
+              where: { bookId },
+              order: { id: 'DESC' },
+            })
+          : null;
+      const row = this.auditRunsRepository.create({
+        bookId,
+        actor,
+        auditVersion: summary.auditVersion,
+        scoreBefore: extra.scoreBefore !== undefined ? extra.scoreBefore : (prev?.scoreAfter ?? null),
+        scoreAfter: summary.qualityScore,
+        defectsBefore:
+          extra.defectsBefore !== undefined ? extra.defectsBefore : (prev?.defectsAfter ?? null),
+        defectsAfter: summary.issueCount,
+        outlierCount: summary.outliers.length,
+        byRuleJson: JSON.stringify(summary.byRuleId),
+        canarySampledPages: 0,
+        canaryDefectsFound: 0,
+        notes: extra.notes ?? null,
+      });
+      await this.auditRunsRepository.save(row);
+    } catch {
+      // Never block triage/audit operations if ledger persistence fails
+    }
   }
 
   /**

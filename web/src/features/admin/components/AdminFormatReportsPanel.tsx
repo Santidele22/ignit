@@ -5,11 +5,13 @@ import {
 	FORMAT_REPORT_STATUS_LABELS,
 	adminFormatReportScreenshotUrl,
 	fetchAdminFormatReports,
+	fetchAdminQualityTelemetry,
 	reextractBookAndResolveReports,
 	runAdminFormatAudit,
 	updateAdminFormatReport,
 	type AdminFormatReport,
 	type AdminFormatReportsPage,
+	type AdminQualityTelemetry,
 	type FormatReportStatus,
 } from '../lib/admin-api';
 import { adminQueueWindow, formatAdminRelativeTime } from '../lib/admin-queue';
@@ -40,6 +42,16 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 	const [expandedShotId, setExpandedShotId] = createSignal<number | null>(null);
 	const [auditing, setAuditing] = createSignal(false);
 	const [reextractingBookId, setReextractingBookId] = createSignal<number | null>(null);
+	const [telemetry, setTelemetry] = createSignal<AdminQualityTelemetry | null>(null);
+
+	async function loadTelemetry() {
+		try {
+			const res = await fetchAdminQualityTelemetry();
+			setTelemetry(res);
+		} catch {
+			// Telemetry is advisory; keep reports panel functional even if empty/offline.
+		}
+	}
 
 	const rows = () => pageData()?.items ?? [];
 	const windowView = () =>
@@ -87,6 +99,7 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 				`Reporte #${report.id} marcado como ${FORMAT_REPORT_STATUS_LABELS[nextStatus]}.`,
 			);
 			await load(page(), statusFilter());
+			void loadTelemetry();
 		} catch (cause) {
 			setError(
 				cause instanceof Error ? cause.message : 'No se pudo actualizar el reporte.',
@@ -113,6 +126,7 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 				`Auditoría lista: ${res.auditedBooks} libros revisados, ${res.reportsCreated} nuevos errores, ${res.reportsUpdated} actualizados.`,
 			);
 			await load(1, statusFilter());
+			void loadTelemetry();
 		} catch (cause) {
 			setError(
 				cause instanceof Error ? cause.message : 'No se pudo ejecutar la auditoría.',
@@ -132,6 +146,7 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 				`Libro #${bookId} re-extraído (${res.totalChunks} bloques): ${res.resolvedReports} reportes resueltos automáticamente.`,
 			);
 			await load(page(), statusFilter());
+			void loadTelemetry();
 		} catch (cause) {
 			setError(
 				cause instanceof Error ? cause.message : 'No se pudo re-extraer el libro.',
@@ -143,10 +158,42 @@ export function AdminFormatReportsPanel(props: AdminFormatReportsPanelProps) {
 
 	onMount(() => {
 		void load(1, 'open');
+		void loadTelemetry();
 	});
 
 	return (
 		<section class="reports-panel" aria-label="Lotes de errores reportados en el visor">
+			<Show when={telemetry()}>
+				{(t) => (
+					<div
+						class="reports-telemetry"
+						style="display:grid;gap:10px;padding:12px 14px;margin-bottom:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:8px;background:rgba(255,255,255,.02);"
+						aria-label="Calidad del Visor"
+					>
+						<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;">
+							<strong>Calidad del Visor ({t().latestAuditVersion})</strong>
+							<div style="display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem;">
+								<span>Score medio: <b>{t().kpis.meanQualityScore ?? '—'}%</b></span>
+								<span>≥ 98%: <b>{t().kpis.booksAbove98Pct}%</b></span>
+								<span>Auditados {t().latestAuditVersion}: <b>{t().kpis.catalogLatestVersionPct}%</b></span>
+								<span>Canary Hit Rate: <b>{t().kpis.canaryHitRate !== null ? `${t().kpis.canaryHitRate}%` : '—'}</b></span>
+							</div>
+						</div>
+						<Show when={t().recentRuns.length > 0}>
+							<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:.82rem;opacity:.85;">
+								<For each={t().recentRuns.slice(0, 4)}>
+									{(run) => (
+										<span style="padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.12);">
+											#{run.bookId} {run.actor}: {run.scoreBefore ?? run.scoreAfter}% → {run.scoreAfter}%
+											{run.delta !== 0 ? ` (${run.delta > 0 ? '+' : ''}${run.delta})` : ''}
+										</span>
+									)}
+								</For>
+							</div>
+						</Show>
+					</div>
+				)}
+			</Show>
 			<div class="reports-toolbar">
 				<div class="reports-filters" role="group" aria-label="Filtrar por estado">
 					<For each={STATUS_FILTERS}>

@@ -65,4 +65,58 @@ describe('reading.pdfjs', () => {
 
     expect(text).toBe('Sim – Yes\tquando – when\nNão – No\tfazer – to do');
   });
+
+  it('attaches LaTeX out-of-stream subscripts inline sorted by X instead of flushing to trailing line', () => {
+    const text = groupTextItemsIntoPageText([
+      { str: '{(A', width: 16, transform: [10, 0, 0, 10, 72, 700], hasEOL: false },
+      { str: ': D', width: 14, transform: [10, 0, 0, 10, 94, 700], hasEOL: false },
+      { str: '), (A', width: 22, transform: [10, 0, 0, 10, 114, 700], hasEOL: false },
+      { str: ': D', width: 14, transform: [10, 0, 0, 10, 142, 700], hasEOL: false },
+      { str: ')}', width: 10, transform: [10, 0, 0, 10, 162, 700], hasEOL: true },
+      // Subscripts emitted after hasEOL at dy = 3.8pt and smaller fontSize = 7pt
+      { str: '1', width: 4, transform: [7, 0, 0, 7, 89, 696.2], hasEOL: false },
+      { str: '1', width: 4, transform: [7, 0, 0, 7, 109, 696.2], hasEOL: false },
+      { str: '2', width: 4, transform: [7, 0, 0, 7, 137, 696.2], hasEOL: false },
+      { str: '2', width: 4, transform: [7, 0, 0, 7, 157, 696.2], hasEOL: true },
+    ]);
+
+    expect(text).toBe('{(A₁ : D₁), (A₂ : D₂)}');
+  });
+
+  it('emits tab separators for compact X-aligned academic tables with 8-12pt column gaps', () => {
+    const text = groupTextItemsIntoPageText([
+      { str: 'codfac', width: 28, transform: [9, 0, 0, 9, 72, 700], hasEOL: false },
+      { str: 'fecha', width: 24, transform: [9, 0, 0, 9, 110, 700], hasEOL: false },
+      { str: 'codcli', width: 24, transform: [9, 0, 0, 9, 144, 700], hasEOL: true },
+      { str: '6654', width: 22, transform: [9, 0, 0, 9, 72, 688], hasEOL: false },
+      { str: '31/07/10', width: 26, transform: [9, 0, 0, 9, 110, 688], hasEOL: false },
+      { str: '357', width: 16, transform: [9, 0, 0, 9, 144, 688], hasEOL: true },
+      { str: '6659', width: 22, transform: [9, 0, 0, 9, 72, 676], hasEOL: false },
+      { str: '08/08/10', width: 26, transform: [9, 0, 0, 9, 110, 676], hasEOL: false },
+      { str: '342', width: 16, transform: [9, 0, 0, 9, 144, 676], hasEOL: true },
+    ]);
+
+    expect(text).toBe('codfac\tfecha\tcodcli\n6654\t31/07/10\t357\n6659\t08/08/10\t342');
+  });
+
+  it('splits side-by-side multi-column tables separated by a wide vertical gutter into sequential blocks', () => {
+    const text = groupTextItemsIntoPageText([
+      { str: 'codfac', width: 28, transform: [9, 0, 0, 9, 50, 700], hasEOL: false },
+      { str: 'linea', width: 22, transform: [9, 0, 0, 9, 92, 700], hasEOL: false },
+      { str: 'stock', width: 22, transform: [9, 0, 0, 9, 260, 700], hasEOL: false },
+      { str: 'dto', width: 16, transform: [9, 0, 0, 9, 298, 700], hasEOL: true },
+      { str: '6643', width: 22, transform: [9, 0, 0, 9, 50, 688], hasEOL: false },
+      { str: '1', width: 8, transform: [9, 0, 0, 9, 92, 688], hasEOL: false },
+      { str: '15', width: 12, transform: [9, 0, 0, 9, 260, 688], hasEOL: false },
+      { str: '0', width: 8, transform: [9, 0, 0, 9, 298, 688], hasEOL: true },
+      { str: '6645', width: 22, transform: [9, 0, 0, 9, 50, 676], hasEOL: false },
+      { str: '2', width: 8, transform: [9, 0, 0, 9, 92, 676], hasEOL: false },
+      { str: '3', width: 8, transform: [9, 0, 0, 9, 260, 676], hasEOL: false },
+      { str: '5', width: 8, transform: [9, 0, 0, 9, 298, 676], hasEOL: true },
+    ]);
+
+    expect(text).toBe(
+      'codfac\tlinea\n6643\t1\n6645\t2\n\nstock\tdto\n15\t0\n3\t5',
+    );
+  });
 });

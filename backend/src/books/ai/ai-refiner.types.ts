@@ -56,6 +56,13 @@ export type RefinerSetTablePatch = {
   rows: string[][];
 };
 
+export type RefinerRepairTextPatch = {
+  op: 'repair_text';
+  id: string;
+  text: string;
+  reason?: string;
+};
+
 export type RefinerPatch =
   | RefinerReclassifyPatch
   | RefinerMergePatch
@@ -64,7 +71,8 @@ export type RefinerPatch =
   | RefinerSplitPatch
   | RefinerFlagCorruptPatch
   | RefinerSetDiagramPatch
-  | RefinerSetTablePatch;
+  | RefinerSetTablePatch
+  | RefinerRepairTextPatch;
 
 export type RefinementResult = {
   document: BookReadingDocument;

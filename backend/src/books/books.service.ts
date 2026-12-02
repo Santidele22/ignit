@@ -181,7 +181,12 @@ export class BooksService {
       book.published = false;
       book.reviewStatus = REVIEW_STATUS_PENDING;
     }
-    return attachBookFile(this.booksRepository, this.bookStorage, book, file, options);
+    return attachBookFile(this.booksRepository, this.bookStorage, book, file, {
+      ...options,
+      ...(this.formatReportsRepository
+        ? { formatReportsRepository: this.formatReportsRepository }
+        : {}),
+    });
   }
 
   async getReading(
