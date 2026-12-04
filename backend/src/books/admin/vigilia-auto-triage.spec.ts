@@ -87,6 +87,10 @@ describe('VigiliaAutoTriageController (POST /admin/format-reports/auto-triage)',
     canaryDefectsFound: 0,
     llmCallsUsed: 1,
     durationMs: 12,
+    actionableIssues: {
+      systemicClusters: [],
+      userReports: [],
+    },
   }));
 
   beforeEach(async () => {
@@ -425,5 +429,180 @@ describe('VigiliaAutoTriageService', () => {
     expect(rejectedRes.repairsAttempted).toBe(1);
     expect(rejectedRes.repairsApplied).toBe(0);
     expect(rejectedRes.repairsRejected).toBe(1);
+  });
+
+  it('returns actionableIssues with systemic clusters (>=2 books) and real user reports', async () => {
+    const book1 = Object.assign(new Book(), {
+      id: 21,
+      title: 'Álgebra Lineal',
+      filePath: 'books/21.igb',
+      storageKey: 'books/21.igb',
+      reviewStatus: 'approved',
+      published: true,
+    });
+    const book2 = Object.assign(new Book(), {
+      id: 22,
+      title: 'Sistemas Operativos',
+      filePath: 'books/22.igb',
+      storageKey: 'books/22.igb',
+      reviewStatus: 'approved',
+      published: true,
+    });
+
+    const runs: FormatAuditRun[] = [
+      Object.assign(new FormatAuditRun(), {
+        id: 1,
+        bookId: 21,
+        actor: 'backend-cron',
+        auditVersion: AUDIT_RULESET_VERSION,
+        scoreBefore: null,
+        scoreAfter: 90,
+        defectsBefore: null,
+        defectsAfter: 2,
+        createdAt: new Date(),
+      }),
+      Object.assign(new FormatAuditRun(), {
+        id: 2,
+        bookId: 22,
+        actor: 'backend-cron',
+        auditVersion: AUDIT_RULESET_VERSION,
+        scoreBefore: null,
+        scoreAfter: 92,
+        defectsBefore: null,
+        defectsAfter: 1,
+        createdAt: new Date(),
+      }),
+    ];
+
+    const reports: BookFormatReport[] = [
+      // Systemic rule across 2 books (should be included in systemicClusters)
+      Object.assign(new BookFormatReport(), {
+        id: 101,
+        bookId: 21,
+        userId: 'system:audit',
+        chunkId: 'c-21-1',
+        page: 4,
+        reason: 'ocr_noise',
+        excerpt: 'palab- ra cortada',
+        metadata: JSON.stringify({ source: 'auto_audit', rule: 'hyphen_line_break' }),
+        status: 'open',
+        reportCount: 1,
+        createdAt: new Date(),
+      }),
+      Object.assign(new BookFormatReport(), {
+        id: 102,
+        bookId: 22,
+        userId: 'system:audit',
+        chunkId: 'c-22-1',
+        page: 9,
+        reason: 'ocr_noise',
+        excerpt: 'proce- sos activos',
+        metadata: JSON.stringify({ source: 'auto_audit', rule: 'hyphen_line_break' }),
+        status: 'open',
+        reportCount: 1,
+        createdAt: new Date(),
+      }),
+      // Single-book auto-audit rule (should NOT be in systemicClusters or userReports)
+      Object.assign(new BookFormatReport(), {
+        id: 103,
+        bookId: 21,
+        userId: 'system:audit',
+        chunkId: 'c-21-2',
+        page: 12,
+        reason: 'missing_content',
+        excerpt: 'Fig. 3',
+        metadata: JSON.stringify({ source: 'auto_audit', rule: 'missing_diagram' }),
+        status: 'open',
+        reportCount: 1,
+        createdAt: new Date(),
+      }),
+      // Real user report (should be in userReports)
+      Object.assign(new BookFormatReport(), {
+        id: 104,
+        bookId: 22,
+        userId: 'user-abc',
+        chunkId: 'c-22-5',
+        page: 18,
+        reason: 'broken_layout',
+        description: 'La tabla sale cortada en móvil',
+        excerpt: 'Tabla 2.1',
+        screenshotKey: 'format-reports/104.png',
+        metadata: null,
+        status: 'open',
+        reportCount: 2,
+        createdAt: new Date(),
+      }),
+      // Real user report with spoofed auto_audit metadata (must STILL stay in userReports and NOT enter systemicClusters)
+      Object.assign(new BookFormatReport(), {
+        id: 105,
+        bookId: 21,
+        userId: 'user-xyz',
+        chunkId: 'c-21-9',
+        page: 7,
+        reason: 'broken_layout',
+        description: 'Margen raro',
+        excerpt: 'Capítulo 1',
+        screenshotKey: null,
+        metadata: JSON.stringify({ source: 'auto_audit' }),
+        status: 'open',
+        reportCount: 1,
+        createdAt: new Date(),
+      }),
+    ];
+
+    const harness = createHarness({
+      books: [book1, book2],
+      docs: new Map([
+        [21, makeDoc(21)],
+        [22, makeDoc(22)],
+      ]),
+      reports,
+      runs,
+    });
+
+    const res = await harness.service.runAutoTriage({
+      maxRepairs: 0,
+      maxCanaryBooks: 0,
+    });
+
+    expect(res.actionableIssues.systemicClusters).toEqual([
+      {
+        rule: 'hyphen_line_break',
+        reason: 'ocr_noise',
+        openCount: 2,
+        bookCount: 2,
+        sampleBooks: [
+          { bookId: 21, title: 'Álgebra Lineal', page: 4, excerpt: 'palab- ra cortada' },
+          { bookId: 22, title: 'Sistemas Operativos', page: 9, excerpt: 'proce- sos activos' },
+        ],
+      },
+    ]);
+
+    expect(res.actionableIssues.userReports).toEqual([
+      {
+        reportId: 104,
+        bookId: 22,
+        bookTitle: 'Sistemas Operativos',
+        page: 18,
+        chunkId: 'c-22-5',
+        reason: 'broken_layout',
+        description: 'La tabla sale cortada en móvil',
+        excerpt: 'Tabla 2.1',
+        hasScreenshot: true,
+        reportCount: 2,
+      },
+      {
+        reportId: 105,
+        bookId: 21,
+        bookTitle: 'Álgebra Lineal',
+        page: 7,
+        chunkId: 'c-21-9',
+        reason: 'broken_layout',
+        description: 'Margen raro',
+        excerpt: 'Capítulo 1',
+        hasScreenshot: false,
+        reportCount: 1,
+      },
+    ]);
   });
 });

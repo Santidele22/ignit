@@ -7,7 +7,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 import { llmEndpoint, llmFallbackEndpoint } from '../ai/ai-analysis.config.js';
 import { parseRefinerPatches } from '../ai/ai-refiner.parser.js';
 import { requestChatCompletionJson } from '../ai/llm-client.js';
@@ -62,6 +62,37 @@ export interface RunAutoTriageOptions {
   fetchImpl?: typeof fetch;
 }
 
+export interface VigiliaActionableCluster {
+  rule: string;
+  reason: string;
+  openCount: number;
+  bookCount: number;
+  sampleBooks: Array<{
+    bookId: number;
+    title: string;
+    page: number;
+    excerpt: string | null;
+  }>;
+}
+
+export interface VigiliaActionableUserReport {
+  reportId: number;
+  bookId: number;
+  bookTitle: string;
+  page: number;
+  chunkId: string;
+  reason: string;
+  description: string | null;
+  excerpt: string | null;
+  hasScreenshot: boolean;
+  reportCount: number;
+}
+
+export interface VigiliaActionableIssues {
+  systemicClusters: VigiliaActionableCluster[];
+  userReports: VigiliaActionableUserReport[];
+}
+
 export interface VigiliaAutoTriageResult {
   skipped: boolean;
   reason?: 'disabled_by_flag' | 'already_running' | 'cooldown';
@@ -80,6 +111,7 @@ export interface VigiliaAutoTriageResult {
   canaryDefectsFound: number;
   llmCallsUsed: number;
   durationMs: number;
+  actionableIssues: VigiliaActionableIssues;
 }
 
 function parseIntEnv(
@@ -104,6 +136,17 @@ function extractReportRule(report: BookFormatReport): string | null {
   } catch {
     return null;
   }
+}
+
+function isAutoAuditReport(report: BookFormatReport): boolean {
+  return report.userId === 'system:audit';
+}
+
+function truncateOptionalText(value: string | null | undefined, maxLen: number): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen - 1)}…` : trimmed;
 }
 
 function isTargetRepairReport(report: BookFormatReport): boolean {
@@ -290,6 +333,10 @@ export class VigiliaAutoTriageService implements OnModuleInit, OnModuleDestroy {
       canaryDefectsFound: 0,
       llmCallsUsed: 0,
       durationMs: 0,
+      actionableIssues: {
+        systemicClusters: [],
+        userReports: [],
+      },
     });
 
     if (env.VIGILIA_AUTO_TRIAGE_ENABLED?.toLowerCase() === 'false') {
@@ -361,6 +408,7 @@ export class VigiliaAutoTriageService implements OnModuleInit, OnModuleDestroy {
           ? await this.loadLatestRunsByBook()
           : latestRunByBook;
       await this.runCanaryDeepScan(limits, canaryCandidates, env, options.fetchImpl, result);
+      result.actionableIssues = await this.collectActionableIssues();
 
       result.durationMs = Date.now() - startedAt;
       return result;
@@ -631,6 +679,107 @@ export class VigiliaAutoTriageService implements OnModuleInit, OnModuleDestroy {
       result.canaryPagesSampled += sampledPages.length;
       result.canaryDefectsFound += defectsFound;
     }
+  }
+
+  private async collectActionableIssues(): Promise<VigiliaActionableIssues> {
+    if (!this.formatReportsRepository) {
+      return { systemicClusters: [], userReports: [] };
+    }
+
+    const openReports = await this.formatReportsRepository.find({
+      where: { status: 'open' },
+      order: { reportCount: 'DESC', id: 'DESC' },
+      take: 2000,
+    });
+
+    if (openReports.length === 0) {
+      return { systemicClusters: [], userReports: [] };
+    }
+
+    const referencedBookIds = Array.from(new Set(openReports.map((r) => r.bookId)));
+    const books =
+      referencedBookIds.length > 0
+        ? await this.booksRepository.find({
+            select: { id: true, title: true },
+            where: { id: In(referencedBookIds) },
+          })
+        : [];
+    const titleById = new Map(books.map((b) => [b.id, b.title]));
+    const bookTitle = (bookId: number) => titleById.get(bookId) ?? `Book #${bookId}`;
+
+    const clusterMap = new Map<
+      string,
+      {
+        rule: string;
+        reason: string;
+        openCount: number;
+        bookIds: Set<number>;
+        sampleByBook: Map<number, { bookId: number; title: string; page: number; excerpt: string | null }>;
+      }
+    >();
+
+    const userReports: VigiliaActionableUserReport[] = [];
+
+    for (const report of openReports) {
+      if (!isAutoAuditReport(report)) {
+        if (userReports.length < 25) {
+          userReports.push({
+            reportId: report.id,
+            bookId: report.bookId,
+            bookTitle: bookTitle(report.bookId),
+            page: report.page,
+            chunkId: report.chunkId,
+            reason: report.reason,
+            description: truncateOptionalText(report.description, 400),
+            excerpt: truncateOptionalText(report.excerpt, 160),
+            hasScreenshot: Boolean(report.screenshotKey),
+            reportCount: report.reportCount ?? 1,
+          });
+        }
+        continue;
+      }
+
+      const rule = extractReportRule(report) ?? report.reason;
+      const key = `${report.reason}::${rule}`;
+      let entry = clusterMap.get(key);
+      if (!entry) {
+        entry = {
+          rule,
+          reason: report.reason,
+          openCount: 0,
+          bookIds: new Set<number>(),
+          sampleByBook: new Map(),
+        };
+        clusterMap.set(key, entry);
+      }
+      entry.openCount += 1;
+      entry.bookIds.add(report.bookId);
+      const prevSample = entry.sampleByBook.get(report.bookId);
+      if (!prevSample || report.page < prevSample.page) {
+        entry.sampleByBook.set(report.bookId, {
+          bookId: report.bookId,
+          title: bookTitle(report.bookId),
+          page: report.page,
+          excerpt: truncateOptionalText(report.excerpt, 160),
+        });
+      }
+    }
+
+    const systemicClusters: VigiliaActionableCluster[] = [...clusterMap.values()]
+      .filter((c) => c.bookIds.size >= 2)
+      .map((c) => ({
+        rule: c.rule,
+        reason: c.reason,
+        openCount: c.openCount,
+        bookCount: c.bookIds.size,
+        sampleBooks: [...c.sampleByBook.values()]
+          .sort((a, b) => a.bookId - b.bookId)
+          .slice(0, 5),
+      }))
+      .sort((a, b) => b.bookCount - a.bookCount || b.openCount - a.openCount || a.rule.localeCompare(b.rule))
+      .slice(0, 15);
+
+    return { systemicClusters, userReports };
   }
 }
 

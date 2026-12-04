@@ -10,11 +10,21 @@ concurrency:
   group: vigilia-auto-triage
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   auto-triage:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Trigger backend auto-triage cron
         env:
           API_URL: ${{ secrets.IGNIT_API_URL }}
@@ -27,7 +37,15 @@ jobs:
           BASE_URL="${API_URL%/}"
           curl --silent --show-error --fail-with-body \
             --retry 2 --retry-delay 15 --max-time 120 \
+            -o triage-response.json \
             -X POST "${BASE_URL}/admin/format-reports/auto-triage" \
             -H "x-cron-secret: ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
             -d '{}'
+          node -e "const d = JSON.parse(require('fs').readFileSync('triage-response.json','utf8')); const { actionableIssues, ...rest } = d; console.log(JSON.stringify({ ...rest, systemicClusters: actionableIssues?.systemicClusters?.length ?? 0, userReports: actionableIssues?.userReports?.length ?? 0 }));"
+
+      - name: Sync actionable errors to GitHub Issues
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node tools/vigilia-sync-issues.mjs triage-response.json
